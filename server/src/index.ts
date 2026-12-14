@@ -4,6 +4,7 @@ import cookieParser from 'cookie-parser';
 import express, { type NextFunction, type Request, type Response } from 'express';
 import {
   CLIENT_DIST,
+  DATA_DIR,
   IS_PROD,
   PORT,
   UPLOADS_DIR,
@@ -58,6 +59,7 @@ app.use((err: Error & { code?: string }, _req: Request, res: Response, _next: Ne
 app.listen(PORT, () => {
   const url = `http://localhost:${PORT}`;
   console.log(IS_PROD ? `\n  Jersey collection running at ${url}\n` : `  API ready at ${url}/api`);
+  console.log(`  Data folder: ${DATA_DIR}`);
   if (USING_RANDOM_SECRET) {
     console.warn(
       '  ⚠  No JWT_SECRET in server/.env, so everyone is logged out when the server restarts.',
