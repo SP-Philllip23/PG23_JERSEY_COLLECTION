@@ -13,8 +13,11 @@ once installed it opens like a normal app and still works offline.
 
 ## What you need
 
-- **Node.js 22.12 or newer** (the LTS version from [nodejs.org](https://nodejs.org) is fine)
+- **Node.js 22.13 or newer** (the LTS version from [nodejs.org](https://nodejs.org) is fine; Node 24 works)
 - **Visual Studio Code**
+
+No C++ compiler or Visual Studio build tools are needed: the database is the SQLite that
+comes built into Node.js.
 
 ## Run it in Visual Studio Code
 
@@ -83,7 +86,7 @@ committed to GitHub (see `.gitignore`), so your photos and prices stay private.
 | Front end | React 19, TypeScript, Vite, Tailwind CSS 4, React Router |
 | App install and offline | vite-plugin-pwa (web app manifest + Workbox service worker) |
 | Back end | Node.js, Express 5, TypeScript (run with `tsx`) |
-| Database | SQLite via `better-sqlite3` |
+| Database | SQLite, built into Node.js (`node:sqlite`) |
 | Photos | Uploaded with `multer`, stored as files |
 | Owner login | Password in `server/.env`, signed http-only cookie (JWT) |
 
@@ -115,6 +118,16 @@ Club, season, kit type (home, away, third, fourth, goalkeeper, special edition, 
 training), player name and number, league, competition, manufacturer, sponsor, size,
 condition, version (replica, authentic, player issue, match worn), signed, favourite, main
 and second colour, date acquired, price paid (owner only), story & notes, and photos.
+
+## Troubleshooting
+
+- **`gyp ERR! find VS` or "missing any VC++ toolset" during `npm install`**: you have an
+  older copy of the code. Get the latest from GitHub, delete the `node_modules` folder, and
+  run `npm install` again. This version doesn't compile anything.
+- **`EPERM` or "operation not permitted" errors on Windows**: OneDrive can lock files while
+  it syncs `node_modules`. Move the project to a folder outside OneDrive, such as
+  `C:\Projects\PG23_JERSEY_COLLECTION`, or pause OneDrive syncing while you install.
+- **"node:sqlite" not found**: update Node.js to 22.13 or newer (`node -v` shows your version).
 
 ## Notes
 
