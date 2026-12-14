@@ -28,6 +28,7 @@ import {
   jerseySchema,
   loginSchema,
   profileSchema,
+  publicProfileSchema,
   registerSchema,
   resetSchema,
   tokenSchema,
@@ -491,4 +492,37 @@ api.post('/jerseys/import', requireUser, (req, res) => {
     return;
   }
   res.json(importJerseys(res.locals.user as store.User, rows));
+});
+
+/* ---------- Public collections (opt-in) ---------- */
+
+api.put('/auth/me/public', requireUser, (req, res) => {
+  const parsed = publicProfileSchema.safeParse(req.body);
+  if (!parsed.success) {
+    // These messages are written for people, so send them without the field name.
+    res.status(400).json({ error: parsed.error.issues[0]?.message ?? 'Invalid input' });
+    return;
+  }
+  const user = res.locals.user as store.User;
+  const { isPublic, handle, bio } = parsed.data;
+  if (handle && store.handleTaken(handle, user.id)) {
+    res.status(409).json({ error: 'That link name is taken. Try another one.' });
+    return;
+  }
+  res.json({ user: store.updatePublicProfile(user.id, { isPublic, handle, bio: bio ?? null }) });
+});
+
+api.get('/members', (_req, res) => {
+  res.json(store.listPublicMembers());
+});
+
+api.get('/u/:handle', (req, res) => {
+  const member = store.getPublicMember(req.params.handle.toLowerCase());
+  if (!member) {
+    res.status(404).json({ error: 'There’s no public collection with that name.' });
+    return;
+  }
+  const { userId, ...profile } = member;
+  const viewer = currentUser(req);
+  res.json({ ...profile, jerseys: store.listJerseys(userId).map((j) => forViewer(j, viewer)) });
 });

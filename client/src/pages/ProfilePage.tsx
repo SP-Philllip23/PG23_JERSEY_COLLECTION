@@ -26,6 +26,7 @@ import { Link, Navigate, useNavigate } from 'react-router';
 import { FormError, PasswordField, PasswordStrength, passwordOk } from '../components/AuthShell';
 import { Avatar } from '../components/Avatar';
 import { BackupCard } from '../components/BackupCard';
+import { PublicProfileCard } from '../components/PublicProfileCard';
 import { AvatarCropper } from '../components/AvatarCropper';
 import { useAuth } from '../lib/auth';
 import { collectionStats, formatDate } from '../lib/format';
@@ -304,6 +305,8 @@ function Profile({ user }: { user: User }) {
           </button>
         </section>
       </div>
+
+      <PublicProfileCard user={user} />
 
       <ChangeEmail user={user} />
 

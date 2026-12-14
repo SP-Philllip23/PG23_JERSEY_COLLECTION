@@ -7,6 +7,9 @@ export type User = {
   role: 'owner' | 'member';
   avatarUrl: string | null;
   pendingEmail: string | null;
+  handle: string | null;
+  isPublic: boolean;
+  bio: string | null;
   createdAt: string;
 };
 
@@ -98,3 +101,15 @@ export type ImportResult = {
   skipped: number;
   errors: { row: number; message: string }[];
 };
+
+/** A member who chose to share their collection publicly. */
+export type PublicMember = {
+  name: string;
+  handle: string;
+  bio: string | null;
+  avatarUrl: string | null;
+  memberSince: string;
+  jerseyCount: number;
+};
+
+export type PublicCollection = PublicMember & { jerseys: Jersey[] };

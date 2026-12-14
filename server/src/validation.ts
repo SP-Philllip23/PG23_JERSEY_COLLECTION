@@ -118,6 +118,26 @@ export const tokenSchema = z.object({
   token: z.string().regex(/^[0-9a-f]{64}$/, 'This link is not valid.'),
 });
 
+export const publicProfileSchema = z
+  .object({
+    isPublic: z.boolean(),
+    handle: z
+      .string()
+      .trim()
+      .toLowerCase()
+      .transform((v) => (v === '' ? null : v))
+      .nullable()
+      .refine(
+        (v) => v == null || /^[a-z0-9](?:[a-z0-9_-]{1,28}[a-z0-9])$/.test(v),
+        'Use 3–30 letters, numbers, - or _, starting and ending with a letter or number.',
+      ),
+    bio: text(160),
+  })
+  .refine((p) => !p.isPublic || p.handle, {
+    message: 'Choose a link name to share your collection.',
+    path: ['handle'],
+  });
+
 export const forgotSchema = z.object({ email });
 
 export const resetSchema = z.object({

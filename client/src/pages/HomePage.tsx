@@ -1,4 +1,4 @@
-import { ArrowRight, CalendarRange, PenLine, Plus, Search, Shirt, Trophy } from 'lucide-react';
+import { ArrowRight, CalendarRange, PenLine, Plus, Search, Shirt, Trophy, Users } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { JerseyArt } from '../components/JerseyArt';
@@ -176,6 +176,9 @@ export function HomePage() {
             <div className="mt-5 flex flex-wrap gap-3">
               <Link to="/showcase" className="btn-ghost">
                 Explore the collection <ArrowRight size={16} />
+              </Link>
+              <Link to="/members" className="btn-ghost">
+                <Users size={16} /> Members’ collections
               </Link>
               {user && (
                 <Link to="/jerseys/new" className="btn-ghost">

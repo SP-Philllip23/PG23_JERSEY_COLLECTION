@@ -26,6 +26,7 @@ export function Layout() {
   const links: [string, string][] = [
     ['/', 'Home'],
     ['/showcase', 'PG23 Collection'],
+    ['/members', 'Members'],
     ...(user
       ? ([
           ['/collection', 'My collection'],

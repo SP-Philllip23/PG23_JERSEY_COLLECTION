@@ -1,6 +1,8 @@
 import type {
   ImportResult,
   Jersey,
+  PublicCollection,
+  PublicMember,
   JerseyInput,
   RestoreResult,
   User,
@@ -120,4 +122,10 @@ export const api = {
   },
   importJerseys: (jerseys: JerseyInput[]) =>
     request<ImportResult>('/api/jerseys/import', { method: 'POST', body: json({ jerseys }) }),
+
+  updatePublicProfile: (data: { isPublic: boolean; handle: string; bio: string }) =>
+    request<{ user: User }>('/api/auth/me/public', { method: 'PUT', body: json(data) }),
+  listMembers: () => request<PublicMember[]>('/api/members'),
+  getPublicCollection: (handle: string) =>
+    request<PublicCollection>(`/api/u/${encodeURIComponent(handle)}`),
 };

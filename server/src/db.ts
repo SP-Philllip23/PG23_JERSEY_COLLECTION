@@ -104,6 +104,15 @@ if (!userColumns.some((c) => c.name === 'session_version')) {
 if (!userColumns.some((c) => c.name === 'avatar')) {
   db.exec('ALTER TABLE users ADD COLUMN avatar TEXT');
 }
+// Public collection pages: an opt-in flag, a unique link name and a short bio.
+if (!userColumns.some((c) => c.name === 'handle')) {
+  db.exec(`
+    ALTER TABLE users ADD COLUMN handle TEXT;
+    ALTER TABLE users ADD COLUMN is_public INTEGER NOT NULL DEFAULT 0;
+    ALTER TABLE users ADD COLUMN bio TEXT;
+  `);
+}
+db.exec('CREATE UNIQUE INDEX IF NOT EXISTS idx_users_handle ON users(handle) WHERE handle IS NOT NULL');
 // A requested email change waits here until the link sent to the new address is opened.
 if (!userColumns.some((c) => c.name === 'pending_email')) {
   db.exec(`
@@ -358,6 +367,9 @@ type UserRow = {
   pending_email: string | null;
   email_token_hash: string | null;
   email_token_expires: number | null;
+  handle: string | null;
+  is_public: number;
+  bio: string | null;
   created_at: string;
 };
 
@@ -369,6 +381,10 @@ export type User = {
   avatarUrl: string | null;
   /** A new email waiting to be confirmed, if the confirmation link hasn't expired. */
   pendingEmail: string | null;
+  /** Link name for the public page at /u/<handle>. */
+  handle: string | null;
+  isPublic: boolean;
+  bio: string | null;
   createdAt: string;
 };
 
@@ -380,6 +396,9 @@ const toUser = (r: UserRow): User => ({
   avatarUrl: r.avatar ? `/uploads/${r.avatar}` : null,
   pendingEmail:
     r.pending_email && (r.email_token_expires ?? 0) > Date.now() ? r.pending_email : null,
+  handle: r.handle,
+  isPublic: r.is_public === 1,
+  bio: r.bio,
   createdAt: r.created_at,
 });
 
@@ -669,4 +688,60 @@ export function updateWish(userId: number, id: number, input: Partial<WishInput>
 
 export function deleteWish(userId: number, id: number): boolean {
   return Number(db.prepare('DELETE FROM wishlist WHERE id = ? AND user_id = ?').run(id, userId).changes) > 0;
+}
+
+/* ---------- Public collections ---------- */
+
+export function handleTaken(handle: string, exceptUserId: number): boolean {
+  return !!db.prepare('SELECT 1 FROM users WHERE handle = ? AND id != ?').get(handle, exceptUserId);
+}
+
+export function updatePublicProfile(
+  id: number,
+  p: { isPublic: boolean; handle: string | null; bio: string | null },
+): User | undefined {
+  db.prepare('UPDATE users SET is_public = ?, handle = ?, bio = ? WHERE id = ?').run(
+    p.isPublic ? 1 : 0,
+    p.handle,
+    p.bio,
+    id,
+  );
+  return getUser(id);
+}
+
+/** What anyone may see about a member who made their collection public. */
+export type PublicMember = {
+  name: string;
+  handle: string;
+  bio: string | null;
+  avatarUrl: string | null;
+  memberSince: string;
+  jerseyCount: number;
+};
+
+const toMember = (r: UserRow & { jersey_count: number }): PublicMember => ({
+  name: r.name,
+  handle: r.handle!,
+  bio: r.bio,
+  avatarUrl: r.avatar ? `/uploads/${r.avatar}` : null,
+  memberSince: r.created_at,
+  jerseyCount: r.jersey_count,
+});
+
+const MEMBER_SQL = `SELECT u.*, (SELECT COUNT(*) FROM jerseys j WHERE j.user_id = u.id) AS jersey_count
+  FROM users u WHERE u.is_public = 1 AND u.handle IS NOT NULL`;
+
+export function listPublicMembers(): PublicMember[] {
+  return (
+    db.prepare(`${MEMBER_SQL} ORDER BY jersey_count DESC, u.name`).all() as unknown as (UserRow & {
+      jersey_count: number;
+    })[]
+  ).map(toMember);
+}
+
+export function getPublicMember(handle: string): (PublicMember & { userId: number }) | undefined {
+  const row = db.prepare(`${MEMBER_SQL} AND u.handle = ?`).get(handle) as
+    | (UserRow & { jersey_count: number })
+    | undefined;
+  return row ? { ...toMember(row), userId: row.id } : undefined;
 }
