@@ -15,6 +15,8 @@ import { NotFoundPage } from './pages/NotFoundPage';
 import { ProfilePage } from './pages/ProfilePage';
 import { RegisterPage } from './pages/RegisterPage';
 import { ResetPasswordPage } from './pages/ResetPasswordPage';
+import { StatsPage } from './pages/StatsPage';
+import { TimelinePage } from './pages/TimelinePage';
 import { WishlistPage } from './pages/WishlistPage';
 import '@fontsource-variable/inter';
 import '@fontsource/barlow-condensed/600.css';
@@ -37,6 +39,8 @@ const router = createBrowserRouter([
       { path: '/register', element: <RegisterPage /> },
       { path: '/profile', element: <ProfilePage /> },
       { path: '/wishlist', element: <WishlistPage /> },
+      { path: '/stats', element: <StatsPage /> },
+      { path: '/timeline', element: <TimelinePage /> },
       { path: '/forgot-password', element: <ForgotPasswordPage /> },
       { path: '/reset-password', element: <ResetPasswordPage /> },
       { path: '/confirm-email', element: <ConfirmEmailPage /> },

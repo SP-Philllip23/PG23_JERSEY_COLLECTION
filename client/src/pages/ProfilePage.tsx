@@ -14,14 +14,16 @@ import {
   Trash2,
   UserRound,
 } from 'lucide-react';
-import { useEffect, useRef, useState, type ChangeEvent, type FormEvent, type ReactNode } from 'react';
-import { Link, Navigate, useNavigate } from 'react-router';
 import {
-  FormError,
-  PasswordField,
-  PasswordStrength,
-  passwordOk,
-} from '../components/AuthShell';
+  useEffect,
+  useRef,
+  useState,
+  type ChangeEvent,
+  type FormEvent,
+  type ReactNode,
+} from 'react';
+import { Link, Navigate, useNavigate } from 'react-router';
+import { FormError, PasswordField, PasswordStrength, passwordOk } from '../components/AuthShell';
 import { Avatar } from '../components/Avatar';
 import { AvatarCropper } from '../components/AvatarCropper';
 import { useAuth } from '../lib/auth';
@@ -31,7 +33,15 @@ import { loadImage } from '../lib/image';
 import type { User } from '../lib/types';
 import { useJerseys } from '../lib/useJerseys';
 
-function Detail({ icon, label, children }: { icon: ReactNode; label: string; children: ReactNode }) {
+function Detail({
+  icon,
+  label,
+  children,
+}: {
+  icon: ReactNode;
+  label: string;
+  children: ReactNode;
+}) {
   return (
     <div className="flex items-center gap-4 border-b border-fg/[0.06] py-4 last:border-0">
       <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-fg/[0.04] text-ink-400">
@@ -130,10 +140,10 @@ function Profile({ user }: { user: User }) {
       )}
       {/* Header card */}
       <section className="card relative overflow-hidden">
-        <div className="h-28 bg-gradient-to-r from-[#7a0f14] via-[#3a0b10] to-ink-900 sm:h-32" />
+        <div className="h-28 bg-gradient-to-r from-[#7a0f14] via-[#a3141b] to-[#3a0b10] sm:h-32" />
         <div className="px-6 pb-6 sm:px-8">
-          <div className="-mt-12 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-            <div className="flex items-end gap-4">
+          <div className="-mt-12 flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+            <div className="flex items-start gap-4">
               <button
                 type="button"
                 onClick={() => fileInput.current?.click()}
@@ -145,10 +155,16 @@ function Profile({ user }: { user: User }) {
                 <Avatar user={user} className="h-24 w-24 rounded-xl text-3xl" />
                 <span
                   className={`absolute inset-0 flex items-center justify-center rounded-xl bg-ink-950/60 text-white transition ${
-                    photoBusy ? 'opacity-100' : 'opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100'
+                    photoBusy
+                      ? 'opacity-100'
+                      : 'opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100'
                   }`}
                 >
-                  {photoBusy ? <LoaderCircle size={24} className="animate-spin" /> : <Camera size={24} />}
+                  {photoBusy ? (
+                    <LoaderCircle size={24} className="animate-spin" />
+                  ) : (
+                    <Camera size={24} />
+                  )}
                 </span>
                 <span className="absolute -bottom-1.5 -right-1.5 flex h-8 w-8 items-center justify-center rounded-full border-2 border-ink-850 bg-pitch-500 text-on-accent">
                   <Camera size={15} />
@@ -161,7 +177,7 @@ function Profile({ user }: { user: User }) {
                 className="hidden"
                 onChange={onPick}
               />
-              <div className="pb-1">
+              <div className="mt-14 min-w-0">
                 <h1 className="display text-4xl leading-none">{user.name}</h1>
                 <p className="mt-1.5 flex items-center gap-2 text-sm text-ink-400">
                   {user.role === 'owner' ? (
@@ -192,7 +208,7 @@ function Profile({ user }: { user: User }) {
                 </p>
               </div>
             </div>
-            <Link to="/collection" className="btn-ghost self-start sm:self-auto">
+            <Link to="/collection" className="btn-ghost self-start sm:mt-14">
               <Shirt size={16} /> My collection
             </Link>
           </div>
@@ -251,7 +267,10 @@ function Profile({ user }: { user: User }) {
                 </button>
               )}
               {saved && !changed && (
-                <span className="inline-flex items-center gap-1.5 text-sm font-medium text-pitch-300" role="status">
+                <span
+                  className="inline-flex items-center gap-1.5 text-sm font-medium text-pitch-300"
+                  role="status"
+                >
                   <Check size={16} /> Saved
                 </span>
               )}
@@ -263,8 +282,12 @@ function Profile({ user }: { user: User }) {
         <section className="card p-6 sm:p-8">
           <h2 className="display text-2xl">Account</h2>
           <dl className="mt-3">
-            <Detail icon={<UserRound size={18} />} label="Name">{user.name}</Detail>
-            <Detail icon={<Mail size={18} />} label="Email">{user.email}</Detail>
+            <Detail icon={<UserRound size={18} />} label="Name">
+              {user.name}
+            </Detail>
+            <Detail icon={<Mail size={18} />} label="Email">
+              {user.email}
+            </Detail>
             <Detail icon={<CalendarDays size={18} />} label="Member since">
               {formatDate(user.createdAt)}
             </Detail>
@@ -294,7 +317,11 @@ function Profile({ user }: { user: User }) {
   );
 }
 
-function DangerZone({ user, jerseyCount, photoCount }: {
+function DangerZone({
+  user,
+  jerseyCount,
+  photoCount,
+}: {
   user: User;
   jerseyCount: number;
   photoCount: number;
@@ -330,7 +357,12 @@ function DangerZone({ user, jerseyCount, photoCount }: {
   );
 }
 
-function DeleteAccountDialog({ user, jerseyCount, photoCount, onClose }: {
+function DeleteAccountDialog({
+  user,
+  jerseyCount,
+  photoCount,
+  onClose,
+}: {
   user: User;
   jerseyCount: number;
   photoCount: number;
@@ -429,7 +461,10 @@ function DeleteAccountDialog({ user, jerseyCount, photoCount, onClose }: {
           <button type="button" className="btn-ghost" onClick={onClose} disabled={busy}>
             Keep my account
           </button>
-          <button className="btn !bg-red-600 text-white hover:!bg-red-500" disabled={busy || !password}>
+          <button
+            className="btn !bg-red-600 text-white hover:!bg-red-500"
+            disabled={busy || !password}
+          >
             <Trash2 size={15} />
             {busy ? 'Deleting…' : 'Delete forever'}
           </button>
@@ -500,8 +535,8 @@ function ChangeEmail({ user }: { user: User }) {
         <div>
           <h2 className="display text-2xl">Change email</h2>
           <p className="mt-1 text-sm text-ink-400">
-            You log in with <strong className="font-semibold text-ink-100">{user.email}</strong>. We’ll
-            send a link to the new address, and the change happens once you open it.
+            You log in with <strong className="font-semibold text-ink-100">{user.email}</strong>.
+            We’ll send a link to the new address, and the change happens once you open it.
           </p>
         </div>
       </div>
@@ -520,15 +555,20 @@ function ChangeEmail({ user }: { user: User }) {
                   the link we sent there within 1 hour. Until then, keep using your current email.
                 </span>
               </p>
-              <button type="button" className="btn-ghost shrink-0 !py-2" onClick={cancel} disabled={busy}>
+              <button
+                type="button"
+                className="btn-ghost shrink-0 !py-2"
+                onClick={cancel}
+                disabled={busy}
+              >
                 Cancel change
               </button>
             </div>
             {!emailEnabled && (
               <p className="mt-3 flex gap-2.5 border-t border-fg/[0.06] pt-3 text-sm text-gold-400">
                 <Terminal size={16} className="mt-0.5 shrink-0" />
-                Email isn’t set up on this server yet, so the link was printed in the terminal window
-                where the app is running.
+                Email isn’t set up on this server yet, so the link was printed in the terminal
+                window where the app is running.
               </p>
             )}
           </div>
@@ -660,7 +700,10 @@ function ChangePassword() {
           <button className="btn-primary" disabled={busy}>
             {busy ? 'Changing…' : 'Change password'}
           </button>
-          <Link to="/forgot-password" className="text-sm font-semibold text-pitch-400 hover:text-pitch-300">
+          <Link
+            to="/forgot-password"
+            className="text-sm font-semibold text-pitch-400 hover:text-pitch-300"
+          >
             Forgot your current password?
           </Link>
         </div>

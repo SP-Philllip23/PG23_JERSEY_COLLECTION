@@ -30,6 +30,7 @@ export function Layout() {
       ? ([
           ['/collection', 'My collection'],
           ['/wishlist', 'Wishlist'],
+          ['/stats', 'Stats'],
         ] as [string, string][])
       : []),
   ];
@@ -44,7 +45,7 @@ export function Layout() {
             <img src="/favicon.svg" alt="" className="h-9 w-9 transition group-hover:scale-105" />
             <div className="leading-none">
               <div className="display text-xl">PG23</div>
-              <div className="text-[10px] font-semibold uppercase tracking-[0.2em] text-ink-400">
+              <div className="whitespace-nowrap text-[10px] font-semibold uppercase tracking-[0.2em] text-ink-400">
                 Jersey Collection
               </div>
             </div>

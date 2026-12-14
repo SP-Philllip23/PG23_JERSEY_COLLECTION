@@ -1,4 +1,13 @@
-import { Search, SlidersHorizontal, Star, PenLine, X, Trash2 } from 'lucide-react';
+import {
+  ChartColumn,
+  GitCommitHorizontal,
+  PenLine,
+  Search,
+  SlidersHorizontal,
+  Star,
+  Trash2,
+  X,
+} from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { Link, Navigate, useLocation, useSearchParams } from 'react-router';
 import { JerseyCard } from '../components/JerseyCard';
@@ -133,6 +142,18 @@ export function GalleryPage({ scope }: { scope: JerseyScope }) {
               ? 'Your shirts, your story. Add, photograph and organise every jersey you own.'
               : 'Every shirt, every season. A catalogue of football jerseys, kept and curated.'}
           </p>
+          {jerseys.length > 0 && (
+            <div className="mt-4 flex flex-wrap gap-2">
+              <Link to="/timeline" className="btn-ghost !py-2">
+                <GitCommitHorizontal size={16} /> Club timelines
+              </Link>
+              {mine && (
+                <Link to="/stats" className="btn-ghost !py-2">
+                  <ChartColumn size={16} /> Stats
+                </Link>
+              )}
+            </div>
+          )}
         </div>
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
           <Stat value={stats.total} label="Jerseys" />
