@@ -1,9 +1,24 @@
-import Database from 'better-sqlite3';
+import { DatabaseSync, type SQLInputValue } from 'node:sqlite';
 import { DB_FILE } from './config.js';
 
-export const db = new Database(DB_FILE);
-db.pragma('journal_mode = WAL');
-db.pragma('foreign_keys = ON');
+// Uses the SQLite that is built into Node.js, so nothing needs compiling on install.
+export const db = new DatabaseSync(DB_FILE);
+db.exec('PRAGMA journal_mode = WAL');
+db.exec('PRAGMA foreign_keys = ON');
+
+/** Runs fn inside a transaction, rolling back if it throws. */
+function transaction(fn: () => void) {
+  db.exec('BEGIN');
+  try {
+    fn();
+    db.exec('COMMIT');
+  } catch (err) {
+    db.exec('ROLLBACK');
+    throw err;
+  }
+}
+
+type Params = Record<string, SQLInputValue>;
 
 db.exec(`
   CREATE TABLE IF NOT EXISTS jerseys (
@@ -154,8 +169,8 @@ function toJersey(row: JerseyRow, photos: PhotoRow[]): Jersey {
   };
 }
 
-function toParams(input: Partial<JerseyInput>) {
-  const params: Record<string, unknown> = {};
+function toParams(input: Partial<JerseyInput>): Params {
+  const params: Params = {};
   for (const [key, column] of Object.entries(COLUMN_FOR) as [keyof JerseyInput, string][]) {
     if (!(key in input)) continue;
     const value = input[key];
@@ -164,13 +179,16 @@ function toParams(input: Partial<JerseyInput>) {
   return params;
 }
 
-const photosFor = db.prepare<[number], PhotoRow>(
-  'SELECT * FROM photos WHERE jersey_id = ? ORDER BY position, id',
-);
+const photosStmt = db.prepare('SELECT * FROM photos WHERE jersey_id = ? ORDER BY position, id');
+const photosFor = (jerseyId: number) => photosStmt.all(jerseyId) as unknown as PhotoRow[];
 
 export function listJerseys(): Jersey[] {
-  const rows = db.prepare<[], JerseyRow>('SELECT * FROM jerseys ORDER BY created_at DESC, id DESC').all();
-  const allPhotos = db.prepare<[], PhotoRow>('SELECT * FROM photos ORDER BY position, id').all();
+  const rows = db
+    .prepare('SELECT * FROM jerseys ORDER BY created_at DESC, id DESC')
+    .all() as unknown as JerseyRow[];
+  const allPhotos = db
+    .prepare('SELECT * FROM photos ORDER BY position, id')
+    .all() as unknown as PhotoRow[];
   const byJersey = new Map<number, PhotoRow[]>();
   for (const p of allPhotos) {
     const list = byJersey.get(p.jersey_id) ?? [];
@@ -181,12 +199,12 @@ export function listJerseys(): Jersey[] {
 }
 
 export function getJersey(id: number): Jersey | undefined {
-  const row = db.prepare<[number], JerseyRow>('SELECT * FROM jerseys WHERE id = ?').get(id);
-  return row ? toJersey(row, photosFor.all(id)) : undefined;
+  const row = db.prepare('SELECT * FROM jerseys WHERE id = ?').get(id) as JerseyRow | undefined;
+  return row ? toJersey(row, photosFor(id)) : undefined;
 }
 
 export function createJersey(input: JerseyInput, isSample = false): Jersey {
-  const params = { ...toParams(input), is_sample: isSample ? 1 : 0 };
+  const params: Params = { ...toParams(input), is_sample: isSample ? 1 : 0 };
   const cols = Object.keys(params);
   const info = db
     .prepare(`INSERT INTO jerseys (${cols.join(', ')}) VALUES (${cols.map((c) => '@' + c).join(', ')})`)
@@ -208,25 +226,23 @@ export function updateJersey(id: number, input: Partial<JerseyInput>): Jersey | 
 
 /** Deletes the jersey and returns the photo filenames that should be removed from disk. */
 export function deleteJersey(id: number): string[] | undefined {
-  const photos = photosFor.all(id);
+  const photos = photosFor(id);
   const info = db.prepare('DELETE FROM jerseys WHERE id = ?').run(id);
-  return info.changes > 0 ? photos.map((p) => p.filename) : undefined;
+  return Number(info.changes) > 0 ? photos.map((p) => p.filename) : undefined;
 }
 
 export function addPhotos(jerseyId: number, filenames: string[]) {
   const { next } = db
-    .prepare<[number], { next: number }>(
-      'SELECT COALESCE(MAX(position), -1) + 1 AS next FROM photos WHERE jersey_id = ?',
-    )
-    .get(jerseyId)!;
+    .prepare('SELECT COALESCE(MAX(position), -1) + 1 AS next FROM photos WHERE jersey_id = ?')
+    .get(jerseyId) as { next: number };
   const insert = db.prepare('INSERT INTO photos (jersey_id, filename, position) VALUES (?, ?, ?)');
-  db.transaction(() => filenames.forEach((f, i) => insert.run(jerseyId, f, next + i)))();
+  transaction(() => filenames.forEach((f, i) => insert.run(jerseyId, f, next + i)));
 }
 
 export function deletePhoto(jerseyId: number, photoId: number): string | undefined {
   const photo = db
-    .prepare<[number, number], PhotoRow>('SELECT * FROM photos WHERE id = ? AND jersey_id = ?')
-    .get(photoId, jerseyId);
+    .prepare('SELECT * FROM photos WHERE id = ? AND jersey_id = ?')
+    .get(photoId, jerseyId) as PhotoRow | undefined;
   if (!photo) return undefined;
   db.prepare('DELETE FROM photos WHERE id = ?').run(photoId);
   return photo.filename;
@@ -234,18 +250,18 @@ export function deletePhoto(jerseyId: number, photoId: number): string | undefin
 
 /** Moves a photo to the front so it becomes the cover image. */
 export function makeCover(jerseyId: number, photoId: number): boolean {
-  const ids = photosFor.all(jerseyId).map((p) => p.id);
+  const ids = photosFor(jerseyId).map((p) => p.id);
   if (!ids.includes(photoId)) return false;
   const ordered = [photoId, ...ids.filter((id) => id !== photoId)];
   const setPos = db.prepare('UPDATE photos SET position = ? WHERE id = ?');
-  db.transaction(() => ordered.forEach((id, i) => setPos.run(i, id)))();
+  transaction(() => ordered.forEach((id, i) => setPos.run(i, id)));
   return true;
 }
 
 export function countJerseys(): number {
-  return db.prepare<[], { n: number }>('SELECT COUNT(*) AS n FROM jerseys').get()!.n;
+  return (db.prepare('SELECT COUNT(*) AS n FROM jerseys').get() as { n: number }).n;
 }
 
 export function deleteSamples(): number {
-  return db.prepare('DELETE FROM jerseys WHERE is_sample = 1').run().changes;
+  return Number(db.prepare('DELETE FROM jerseys WHERE is_sample = 1').run().changes);
 }
