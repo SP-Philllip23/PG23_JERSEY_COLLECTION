@@ -1,0 +1,19 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "Run app (dev)",
+      "type": "npm",
+      "script": "dev",
+      "isBackground": true,
+      "problemMatcher": [],
+      "group": { "kind": "build", "isDefault": true }
+    },
+    {
+      "label": "Build and start (installable app)",
+      "type": "shell",
+      "command": "npm run build && npm start",
+      "problemMatcher": []
+    }
+  ]
+}

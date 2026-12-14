@@ -1,0 +1,375 @@
+import { ArrowLeft, ImagePlus, Star, Trash2, X } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { Navigate, useNavigate, useParams } from 'react-router';
+import { JerseyArt } from '../components/JerseyArt';
+import { ErrorState } from '../components/States';
+import { api } from '../lib/api';
+import { useAuth } from '../lib/auth';
+import { useJerseys } from '../lib/useJerseys';
+import {
+  CONDITIONS,
+  KIT_TYPES,
+  SIZES,
+  VERSIONS,
+  type Jersey,
+  type JerseyInput,
+} from '../lib/types';
+
+const EMPTY: JerseyInput = {
+  club: '',
+  season: '',
+  kitType: 'Home',
+  playerName: '',
+  playerNumber: '',
+  league: '',
+  competition: '',
+  brand: '',
+  sponsor: '',
+  size: '',
+  condition: 'Excellent',
+  version: 'Replica',
+  signed: false,
+  favorite: false,
+  primaryColor: '#1f3b73',
+  secondaryColor: '#ffffff',
+  acquiredOn: '',
+  pricePaid: null,
+  notes: '',
+};
+
+function fromJersey(j: Jersey): JerseyInput {
+  const out = { ...EMPTY };
+  for (const key of Object.keys(EMPTY) as (keyof JerseyInput)[]) {
+    (out as Record<string, unknown>)[key] = j[key] ?? (typeof EMPTY[key] === 'string' ? '' : null);
+  }
+  return out;
+}
+
+function Field({ label, children, hint }: { label: string; children: ReactNode; hint?: string }) {
+  return (
+    <label className="block">
+      <span className="label">{label}</span>
+      {children}
+      {hint && <span className="mt-1 block text-xs text-ink-400">{hint}</span>}
+    </label>
+  );
+}
+
+function Section({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <fieldset className="card p-5 sm:p-6">
+      <legend className="display float-left mb-4 w-full text-xl">{title}</legend>
+      <div className="clear-both grid gap-4 sm:grid-cols-2">{children}</div>
+    </fieldset>
+  );
+}
+
+export function JerseyFormPage() {
+  const params = useParams();
+  const editingId = params.id ? Number(params.id) : null;
+  const { owner, ready } = useAuth();
+  const navigate = useNavigate();
+  const { jerseys } = useJerseys();
+
+  const [form, setForm] = useState<JerseyInput>(EMPTY);
+  const [existing, setExisting] = useState<Jersey | null>(null);
+  const [newFiles, setNewFiles] = useState<File[]>([]);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+  const fileInput = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    if (!editingId) return;
+    api
+      .getJersey(editingId)
+      .then((j) => {
+        setExisting(j);
+        setForm(fromJersey(j));
+      })
+      .catch((e: Error) => setLoadError(e.message));
+  }, [editingId]);
+
+  const previews = useMemo(() => newFiles.map((f) => URL.createObjectURL(f)), [newFiles]);
+  useEffect(() => () => previews.forEach((u) => URL.revokeObjectURL(u)), [previews]);
+
+  const suggestions = useMemo(() => {
+    const pick = (fn: (j: Jersey) => string | null) =>
+      [...new Set(jerseys.map(fn).filter(Boolean))] as string[];
+    return {
+      clubs: pick((j) => j.club),
+      leagues: pick((j) => j.league),
+      brands: pick((j) => j.brand),
+      competitions: pick((j) => j.competition),
+    };
+  }, [jerseys]);
+
+  if (ready && !owner) return <Navigate to="/login" replace />;
+  if (loadError) return <ErrorState message={loadError} />;
+  if (editingId && !existing) return <div className="card mx-auto h-96 max-w-4xl animate-pulse" />;
+
+  const set = <K extends keyof JerseyInput>(key: K, value: JerseyInput[K]) =>
+    setForm((f) => ({ ...f, [key]: value }));
+  const text = (key: keyof JerseyInput) => ({
+    value: (form[key] as string | null) ?? '',
+    onChange: (e: { target: { value: string } }) => set(key, e.target.value as never),
+  });
+
+  const submit = async (e: FormEvent) => {
+    e.preventDefault();
+    setSaving(true);
+    setError(null);
+    try {
+      const saved = editingId
+        ? await api.updateJersey(editingId, form)
+        : await api.createJersey(form);
+      if (newFiles.length) await api.uploadPhotos(saved.id, newFiles);
+      navigate(`/jerseys/${saved.id}`, { replace: true });
+    } catch (err) {
+      setError((err as Error).message);
+      setSaving(false);
+    }
+  };
+
+  const photoAction = async (action: () => Promise<Jersey>) => {
+    try {
+      setExisting(await action());
+    } catch (err) {
+      setError((err as Error).message);
+    }
+  };
+
+  return (
+    <form onSubmit={submit} className="mx-auto max-w-4xl space-y-6">
+      <button
+        type="button"
+        onClick={() => navigate(-1)}
+        className="inline-flex items-center gap-1.5 text-sm text-ink-400 hover:text-ink-100"
+      >
+        <ArrowLeft size={16} /> Back
+      </button>
+      <div className="flex items-center gap-4">
+        <div className="h-20 w-20 shrink-0 rounded-2xl bg-ink-850 p-2">
+          <JerseyArt
+            primary={form.primaryColor}
+            secondary={form.secondaryColor}
+            number={form.playerNumber}
+            className="h-full w-full"
+          />
+        </div>
+        <div>
+          <h1 className="display text-4xl">{editingId ? 'Edit jersey' : 'Add a jersey'}</h1>
+          <p className="text-sm text-ink-400">Only club and season are required.</p>
+        </div>
+      </div>
+
+      <Section title="The shirt">
+        <Field label="Club or team *">
+          <input className="field" list="clubs" required maxLength={80} {...text('club')} />
+        </Field>
+        <Field label="Season *" hint="For example 2024/25, or 2022 for a tournament shirt">
+          <input className="field" required maxLength={20} placeholder="2024/25" {...text('season')} />
+        </Field>
+        <Field label="Kit type">
+          <select className="field" {...text('kitType')}>
+            {KIT_TYPES.map((k) => (
+              <option key={k}>{k}</option>
+            ))}
+          </select>
+        </Field>
+        <Field label="League">
+          <input className="field" list="leagues" maxLength={80} {...text('league')} />
+        </Field>
+        <Field label="Competition" hint="If it’s a cup or tournament shirt">
+          <input className="field" list="competitions" maxLength={80} {...text('competition')} />
+        </Field>
+        <Field label="Manufacturer">
+          <input className="field" list="brands" maxLength={40} {...text('brand')} />
+        </Field>
+        <Field label="Sponsor">
+          <input className="field" maxLength={60} {...text('sponsor')} />
+        </Field>
+        <div className="grid grid-cols-2 gap-4">
+          <Field label="Main colour">
+            <input
+              type="color"
+              className="field h-11 cursor-pointer !p-1"
+              value={form.primaryColor}
+              onChange={(e) => set('primaryColor', e.target.value)}
+            />
+          </Field>
+          <Field label="Second colour">
+            <input
+              type="color"
+              className="field h-11 cursor-pointer !p-1"
+              value={form.secondaryColor}
+              onChange={(e) => set('secondaryColor', e.target.value)}
+            />
+          </Field>
+        </div>
+      </Section>
+
+      <Section title="Player">
+        <Field label="Player name">
+          <input className="field" maxLength={80} {...text('playerName')} />
+        </Field>
+        <Field label="Number">
+          <input className="field" maxLength={4} inputMode="numeric" {...text('playerNumber')} />
+        </Field>
+      </Section>
+
+      <Section title="Condition & details">
+        <Field label="Condition">
+          <select className="field" {...text('condition')}>
+            {CONDITIONS.map((c) => (
+              <option key={c}>{c}</option>
+            ))}
+          </select>
+        </Field>
+        <Field label="Version">
+          <select className="field" {...text('version')}>
+            {VERSIONS.map((v) => (
+              <option key={v}>{v}</option>
+            ))}
+          </select>
+        </Field>
+        <Field label="Size">
+          <select className="field" {...text('size')}>
+            <option value="">—</option>
+            {SIZES.map((s) => (
+              <option key={s}>{s}</option>
+            ))}
+          </select>
+        </Field>
+        <Field label="Date acquired">
+          <input type="date" className="field" {...text('acquiredOn')} />
+        </Field>
+        <Field label="Price paid" hint="Only you can see this">
+          <input
+            type="number"
+            min={0}
+            step="0.01"
+            className="field"
+            value={form.pricePaid ?? ''}
+            onChange={(e) => set('pricePaid', e.target.value === '' ? null : Number(e.target.value))}
+          />
+        </Field>
+        <div className="flex items-end gap-6 pb-2">
+          <label className="flex cursor-pointer items-center gap-2 text-sm">
+            <input
+              type="checkbox"
+              className="h-4 w-4 accent-pitch-500"
+              checked={form.signed}
+              onChange={(e) => set('signed', e.target.checked)}
+            />
+            Signed
+          </label>
+          <label className="flex cursor-pointer items-center gap-2 text-sm">
+            <input
+              type="checkbox"
+              className="h-4 w-4 accent-pitch-500"
+              checked={form.favorite}
+              onChange={(e) => set('favorite', e.target.checked)}
+            />
+            Favourite
+          </label>
+        </div>
+        <div className="sm:col-span-2">
+          <Field label="Story & notes" hint="Where you got it, who signed it, memories…">
+            <textarea className="field min-h-28" maxLength={4000} {...text('notes')} />
+          </Field>
+        </div>
+      </Section>
+
+      <fieldset className="card p-5 sm:p-6">
+        <legend className="display float-left mb-1 w-full text-xl">Photos</legend>
+        <p className="clear-both mb-4 text-sm text-ink-400">
+          The first photo is the cover. JPG, PNG, WebP or AVIF, up to 15 MB each.
+        </p>
+        <div className="grid grid-cols-3 gap-3 sm:grid-cols-5">
+          {existing?.photos.map((p, i) => (
+            <div key={p.id} className="group relative aspect-[4/5] overflow-hidden rounded-xl">
+              <img src={p.url} alt="" className="h-full w-full object-cover" />
+              {i === 0 && <span className="chip absolute left-2 top-2 bg-ink-950/80">Cover</span>}
+              <div className="absolute inset-x-0 bottom-0 flex justify-end gap-1 bg-gradient-to-t from-black/80 p-2 opacity-100 transition sm:opacity-0 sm:group-hover:opacity-100">
+                {i > 0 && (
+                  <button
+                    type="button"
+                    title="Make cover"
+                    className="rounded-lg bg-white/10 p-1.5 hover:bg-white/20"
+                    onClick={() => photoAction(() => api.makeCover(existing.id, p.id))}
+                  >
+                    <Star size={14} />
+                  </button>
+                )}
+                <button
+                  type="button"
+                  title="Delete photo"
+                  className="rounded-lg bg-red-500/20 p-1.5 text-red-200 hover:bg-red-500/40"
+                  onClick={() =>
+                    confirm('Delete this photo?') &&
+                    photoAction(() => api.deletePhoto(existing.id, p.id))
+                  }
+                >
+                  <Trash2 size={14} />
+                </button>
+              </div>
+            </div>
+          ))}
+          {previews.map((url, i) => (
+            <div key={url} className="relative aspect-[4/5] overflow-hidden rounded-xl ring-2 ring-pitch-500/50">
+              <img src={url} alt="" className="h-full w-full object-cover" />
+              <span className="chip absolute left-2 top-2 bg-ink-950/80">New</span>
+              <button
+                type="button"
+                title="Remove"
+                className="absolute right-2 top-2 rounded-lg bg-ink-950/80 p-1"
+                onClick={() => setNewFiles((files) => files.filter((_, j) => j !== i))}
+              >
+                <X size={14} />
+              </button>
+            </div>
+          ))}
+          <button
+            type="button"
+            onClick={() => fileInput.current?.click()}
+            className="flex aspect-[4/5] flex-col items-center justify-center gap-2 rounded-xl border-2 border-dashed border-white/10 text-ink-400 transition hover:border-pitch-500/50 hover:text-pitch-300"
+          >
+            <ImagePlus size={22} />
+            <span className="text-xs font-medium">Add photos</span>
+          </button>
+        </div>
+        <input
+          ref={fileInput}
+          type="file"
+          accept="image/jpeg,image/png,image/webp,image/avif,image/gif"
+          multiple
+          hidden
+          onChange={(e) => {
+            const picked = Array.from(e.target.files ?? []);
+            setNewFiles((files) => [...files, ...picked].slice(0, 12));
+            e.target.value = '';
+          }}
+        />
+      </fieldset>
+
+      <datalist id="clubs">{suggestions.clubs.map((v) => <option key={v} value={v} />)}</datalist>
+      <datalist id="leagues">{suggestions.leagues.map((v) => <option key={v} value={v} />)}</datalist>
+      <datalist id="brands">{suggestions.brands.map((v) => <option key={v} value={v} />)}</datalist>
+      <datalist id="competitions">
+        {suggestions.competitions.map((v) => <option key={v} value={v} />)}
+      </datalist>
+
+      {error && <p className="rounded-xl bg-red-500/10 p-3 text-sm text-red-300">{error}</p>}
+
+      <div className="sticky bottom-0 -mx-4 flex justify-end gap-2 border-t border-white/[0.06] bg-ink-900/90 px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur sm:mx-0 sm:rounded-2xl sm:border">
+        <button type="button" className="btn-ghost" onClick={() => navigate(-1)}>
+          Cancel
+        </button>
+        <button className="btn-primary" disabled={saving}>
+          {saving ? 'Saving…' : editingId ? 'Save changes' : 'Add to collection'}
+        </button>
+      </div>
+    </form>
+  );
+}
