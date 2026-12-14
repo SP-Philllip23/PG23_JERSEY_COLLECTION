@@ -1,22 +1,38 @@
-import { randomUUID } from 'node:crypto';
+import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { unlink } from 'node:fs/promises';
 import path from 'node:path';
 import { Router, type Request, type Response } from 'express';
 import multer from 'multer';
 import { z } from 'zod';
 import {
-  clearFailures,
-  isOwner,
-  passwordMatches,
-  recordFailure,
-  requireOwner,
+  currentUser,
+  forgotLimit,
+  hashPassword,
+  loginLimit,
+  registerLimit,
+  requireUser,
   signIn,
   signOut,
-  tooManyAttempts,
+  verifyPassword,
 } from './auth.js';
-import { USING_DEFAULT_PASSWORD, UPLOADS_DIR } from './config.js';
+import { APP_URL, EMAIL_ENABLED, UPLOADS_DIR } from './config.js';
 import * as store from './db.js';
-import { jerseyPatchSchema, jerseySchema } from './validation.js';
+import { sendEmailChangeEmail, sendResetEmail } from './mail.js';
+import {
+  changeEmailSchema,
+  changePasswordSchema,
+  deleteAccountSchema,
+  forgotSchema,
+  jerseyPatchSchema,
+  jerseySchema,
+  loginSchema,
+  profileSchema,
+  registerSchema,
+  resetSchema,
+  tokenSchema,
+  wishPatchSchema,
+  wishSchema,
+} from './validation.js';
 
 export const api = Router();
 
@@ -54,38 +70,269 @@ function badRequest(res: Response, error: z.ZodError) {
   });
 }
 
-/* ---------- Owner session ---------- */
+/** Price paid is private: only the jersey's owner sees it. */
+function forViewer(jersey: store.Jersey, user: store.User | undefined): store.Jersey {
+  return user && jersey.userId === user.id ? jersey : { ...jersey, pricePaid: null };
+}
+
+/** Loads a jersey for a write, answering 404 unless it belongs to the logged-in user. */
+function ownJersey(req: Request, res: Response): store.Jersey | undefined {
+  const id = idParam(req, res);
+  if (!id) return undefined;
+  const jersey = store.getJersey(id);
+  if (!jersey || jersey.userId !== (res.locals.user as store.User).id) {
+    res.status(404).json({ error: 'Jersey not found in your collection' });
+    return undefined;
+  }
+  return jersey;
+}
+
+/* ---------- Accounts ---------- */
 
 api.get('/auth/me', (req, res) => {
-  res.json({ owner: isOwner(req), defaultPassword: USING_DEFAULT_PASSWORD });
+  res.json({ user: currentUser(req) ?? null });
 });
 
-api.post('/auth/login', (req, res) => {
+api.patch('/auth/me', requireUser, (req, res) => {
+  const parsed = profileSchema.safeParse(req.body);
+  if (!parsed.success) return badRequest(res, parsed.error);
+  res.json({ user: store.updateUserName((res.locals.user as store.User).id, parsed.data.name) });
+});
+
+// Profile pictures arrive already cropped and resized by the browser, so 5 MB is plenty.
+const avatarUpload = multer({
+  storage: multer.diskStorage({
+    destination: UPLOADS_DIR,
+    filename: (_req, file, cb) => cb(null, `avatar-${randomUUID()}${IMAGE_TYPES[file.mimetype]}`),
+  }),
+  limits: { fileSize: 5 * 1024 * 1024, files: 1 },
+  fileFilter: (_req, file, cb) => cb(null, file.mimetype in IMAGE_TYPES),
+});
+
+api.post('/auth/me/avatar', requireUser, avatarUpload.single('avatar'), async (req, res) => {
+  if (!req.file) {
+    res.status(400).json({ error: 'Choose a JPG, PNG, WebP, AVIF or GIF image.' });
+    return;
+  }
+  const user = res.locals.user as store.User;
+  const old = store.setAvatar(user.id, req.file.filename);
+  if (old) await removeFiles([old]);
+  res.json({ user: store.getUser(user.id) });
+});
+
+api.delete('/auth/me/avatar', requireUser, async (_req, res) => {
+  const user = res.locals.user as store.User;
+  const old = store.setAvatar(user.id, null);
+  if (old) await removeFiles([old]);
+  res.json({ user: store.getUser(user.id) });
+});
+
+api.post('/auth/me/password', requireUser, async (req, res) => {
   const ip = req.ip ?? 'unknown';
-  if (tooManyAttempts(ip)) {
+  if (loginLimit.blocked(ip)) {
     res.status(429).json({ error: 'Too many attempts. Try again in 15 minutes.' });
     return;
   }
-  const password = typeof req.body?.password === 'string' ? req.body.password : '';
-  if (!passwordMatches(password)) {
-    recordFailure(ip);
-    res.status(401).json({ error: 'Wrong password.' });
+  const parsed = changePasswordSchema.safeParse(req.body);
+  if (!parsed.success) return badRequest(res, parsed.error);
+  const user = res.locals.user as store.User;
+  const stored = store.findUserByEmail(user.email)?.passwordHash;
+  if (!(await verifyPassword(parsed.data.currentPassword, stored))) {
+    loginLimit.hit(ip);
+    res.status(400).json({ error: 'Your current password isn’t right.' });
     return;
   }
-  clearFailures(ip);
-  signIn(res);
-  res.json({ owner: true });
+  // Logs out every other device; this one gets a fresh session straight away.
+  store.setPassword(user.id, await hashPassword(parsed.data.newPassword));
+  signIn(res, user);
+  res.json({ user });
+});
+
+api.post('/auth/me/email', requireUser, async (req, res) => {
+  const ip = req.ip ?? 'unknown';
+  if (loginLimit.blocked(ip)) {
+    res.status(429).json({ error: 'Too many attempts. Try again in 15 minutes.' });
+    return;
+  }
+  const parsed = changeEmailSchema.safeParse(req.body);
+  if (!parsed.success) return badRequest(res, parsed.error);
+  const user = res.locals.user as store.User;
+  const { newEmail, password } = parsed.data;
+  if (!(await verifyPassword(password, store.findUserByEmail(user.email)?.passwordHash))) {
+    loginLimit.hit(ip);
+    res.status(400).json({ error: 'That password isn’t right.' });
+    return;
+  }
+  if (newEmail === user.email) {
+    res.status(400).json({ error: 'That’s already your email address.' });
+    return;
+  }
+  if (store.emailTaken(newEmail, user.id)) {
+    res.status(409).json({ error: 'Another account already uses that email address.' });
+    return;
+  }
+  const token = randomBytes(32).toString('hex');
+  store.requestEmailChange(user.id, newEmail, sha256(token), Date.now() + ONE_HOUR);
+  try {
+    await sendEmailChangeEmail(newEmail, user.name, `${APP_URL}/confirm-email?token=${token}`);
+  } catch (err) {
+    console.error('Could not send the confirmation email:', err);
+    store.cancelEmailChange(user.id);
+    res.status(502).json({ error: 'We couldn’t send the email just now. Please try again later.' });
+    return;
+  }
+  res.json({ user: store.getUser(user.id), emailEnabled: EMAIL_ENABLED });
+});
+
+api.delete('/auth/me/email', requireUser, (_req, res) => {
+  const user = res.locals.user as store.User;
+  store.cancelEmailChange(user.id);
+  res.json({ user: store.getUser(user.id) });
+});
+
+// Works whether or not the person is logged in on the device where they open the link.
+api.post('/auth/email/confirm', (req, res) => {
+  const parsed = tokenSchema.safeParse(req.body);
+  if (!parsed.success) return badRequest(res, parsed.error);
+  const result = store.confirmEmailChange(sha256(parsed.data.token));
+  if (result === 'taken') {
+    res.status(409).json({ error: 'Another account started using that email first, so the change was cancelled.' });
+  } else if (!result) {
+    res.status(400).json({ error: 'This link has expired or was already used.' });
+  } else {
+    res.json({ email: result.email });
+  }
+});
+
+api.delete('/auth/me', requireUser, async (req, res) => {
+  const ip = req.ip ?? 'unknown';
+  if (loginLimit.blocked(ip)) {
+    res.status(429).json({ error: 'Too many attempts. Try again in 15 minutes.' });
+    return;
+  }
+  const parsed = deleteAccountSchema.safeParse(req.body);
+  if (!parsed.success) return badRequest(res, parsed.error);
+  const user = res.locals.user as store.User;
+  const stored = store.findUserByEmail(user.email)?.passwordHash;
+  if (!(await verifyPassword(parsed.data.password, stored))) {
+    loginLimit.hit(ip);
+    res.status(400).json({ error: 'That password isn’t right.' });
+    return;
+  }
+  await removeFiles(store.deleteUser(user.id));
+  signOut(res);
+  res.json({ user: null });
+});
+
+api.post('/auth/register', async (req, res) => {
+  const ip = req.ip ?? 'unknown';
+  if (registerLimit.blocked(ip)) {
+    res.status(429).json({ error: 'Too many new accounts from here. Try again later.' });
+    return;
+  }
+  const parsed = registerSchema.safeParse(req.body);
+  if (!parsed.success) return badRequest(res, parsed.error);
+  const { name, email, password } = parsed.data;
+  const user = store.createUser(name, email, await hashPassword(password));
+  if (!user) {
+    res.status(409).json({ error: 'An account with that email already exists. Try logging in.' });
+    return;
+  }
+  registerLimit.hit(ip);
+  signIn(res, user);
+  res.status(201).json({ user });
+});
+
+api.post('/auth/login', async (req, res) => {
+  const ip = req.ip ?? 'unknown';
+  if (loginLimit.blocked(ip)) {
+    res.status(429).json({ error: 'Too many attempts. Try again in 15 minutes.' });
+    return;
+  }
+  const parsed = loginSchema.safeParse(req.body);
+  if (!parsed.success) return badRequest(res, parsed.error);
+  const found = store.findUserByEmail(parsed.data.email);
+  if (!(await verifyPassword(parsed.data.password, found?.passwordHash)) || !found) {
+    loginLimit.hit(ip);
+    res.status(401).json({ error: 'Wrong email or password.' });
+    return;
+  }
+  loginLimit.clear(ip);
+  const { passwordHash: _, ...user } = found;
+  signIn(res, user);
+  res.json({ user });
+});
+
+/* ---------- Forgotten passwords ---------- */
+
+const ONE_HOUR = 60 * 60 * 1000;
+const sha256 = (s: string) => createHash('sha256').update(s).digest('hex');
+
+// Always gives the same answer, so nobody can use it to find out which emails have accounts.
+api.post('/auth/forgot', async (req, res) => {
+  const ip = req.ip ?? 'unknown';
+  if (forgotLimit.blocked(ip)) {
+    res.status(429).json({ error: 'Too many reset requests. Try again in 15 minutes.' });
+    return;
+  }
+  forgotLimit.hit(ip);
+  const parsed = forgotSchema.safeParse(req.body);
+  if (!parsed.success) return badRequest(res, parsed.error);
+  const user = store.findUserByEmail(parsed.data.email);
+  if (user) {
+    // Only a hash of the token is stored, so a copy of the database can't be used to reset.
+    const token = randomBytes(32).toString('hex');
+    store.saveResetToken(user.id, sha256(token), Date.now() + ONE_HOUR);
+    try {
+      await sendResetEmail(user.email, user.name, `${APP_URL}/reset-password?token=${token}`);
+    } catch (err) {
+      console.error('Could not send the reset email:', err);
+      res.status(502).json({ error: 'We couldn’t send the email just now. Please try again later.' });
+      return;
+    }
+  }
+  res.json({ ok: true, emailEnabled: EMAIL_ENABLED });
+});
+
+api.get('/auth/reset/:token', (req, res) => {
+  const user = /^[0-9a-f]{64}$/.test(req.params.token)
+    ? store.userForResetToken(sha256(req.params.token))
+    : undefined;
+  res.json({ valid: !!user });
+});
+
+api.post('/auth/reset', async (req, res) => {
+  const parsed = resetSchema.safeParse(req.body);
+  if (!parsed.success) return badRequest(res, parsed.error);
+  const user = store.userForResetToken(sha256(parsed.data.token));
+  if (!user) {
+    res.status(400).json({ error: 'This reset link has expired or was already used. Ask for a new one.' });
+    return;
+  }
+  store.setPassword(user.id, await hashPassword(parsed.data.password));
+  signIn(res, user);
+  res.json({ user });
 });
 
 api.post('/auth/logout', (_req, res) => {
   signOut(res);
-  res.json({ owner: false });
+  res.json({ user: null });
 });
 
 /* ---------- Jerseys ---------- */
 
-api.get('/jerseys', (_req, res) => {
-  res.json(store.listJerseys());
+// ?scope=mine lists the logged-in user's collection; otherwise the site owner's showcase.
+api.get('/jerseys', (req, res) => {
+  const user = currentUser(req);
+  if (req.query.scope === 'mine') {
+    if (!user) {
+      res.status(401).json({ error: 'Please log in to see your collection.' });
+      return;
+    }
+    res.json(store.listJerseys(user.id));
+    return;
+  }
+  res.json(store.listJerseys(null).map((j) => forViewer(j, user)));
 });
 
 api.get('/jerseys/:id', (req, res) => {
@@ -93,51 +340,45 @@ api.get('/jerseys/:id', (req, res) => {
   if (!id) return;
   const jersey = store.getJersey(id);
   if (!jersey) res.status(404).json({ error: 'Jersey not found' });
-  else res.json(jersey);
+  else res.json(forViewer(jersey, currentUser(req)));
 });
 
-api.post('/jerseys', requireOwner, (req, res) => {
+api.post('/jerseys', requireUser, (req, res) => {
   const parsed = jerseySchema.safeParse(req.body);
   if (!parsed.success) return badRequest(res, parsed.error);
-  res.status(201).json(store.createJersey(parsed.data as store.JerseyInput));
+  const user = res.locals.user as store.User;
+  res.status(201).json(store.createJersey(parsed.data as store.JerseyInput, user.id));
 });
 
-api.put('/jerseys/:id', requireOwner, (req, res) => {
-  const id = idParam(req, res);
-  if (!id) return;
+api.put('/jerseys/:id', requireUser, (req, res) => {
+  const jersey = ownJersey(req, res);
+  if (!jersey) return;
   const parsed = jerseyPatchSchema.safeParse(req.body);
   if (!parsed.success) return badRequest(res, parsed.error);
-  const jersey = store.updateJersey(id, parsed.data as Partial<store.JerseyInput>);
-  if (!jersey) res.status(404).json({ error: 'Jersey not found' });
-  else res.json(jersey);
+  res.json(store.updateJersey(jersey.id, parsed.data as Partial<store.JerseyInput>));
 });
 
-api.delete('/jerseys/:id', requireOwner, async (req, res) => {
-  const id = idParam(req, res);
-  if (!id) return;
-  const files = store.deleteJersey(id);
-  if (!files) {
-    res.status(404).json({ error: 'Jersey not found' });
-    return;
-  }
-  await removeFiles(files);
+api.delete('/jerseys/:id', requireUser, async (req, res) => {
+  const jersey = ownJersey(req, res);
+  if (!jersey) return;
+  await removeFiles(store.deleteJersey(jersey.id) ?? []);
   res.status(204).end();
 });
 
-api.delete('/samples', requireOwner, (_req, res) => {
-  res.json({ deleted: store.deleteSamples() });
+api.delete('/samples', requireUser, (_req, res) => {
+  res.json({ deleted: store.deleteSamples((res.locals.user as store.User).id) });
 });
 
 /* ---------- Photos ---------- */
 
-api.post('/jerseys/:id/photos', requireOwner, upload.array('photos', 12), async (req, res) => {
+api.post('/jerseys/:id/photos', requireUser, upload.array('photos', 12), async (req, res) => {
   const files = (req.files as Express.Multer.File[] | undefined) ?? [];
-  const id = idParam(req, res);
-  if (!id || !store.getJersey(id)) {
+  const jersey = ownJersey(req, res);
+  if (!jersey) {
     await removeFiles(files.map((f) => f.filename));
-    if (id) res.status(404).json({ error: 'Jersey not found' });
     return;
   }
+  const id = jersey.id;
   if (files.length === 0) {
     res.status(400).json({ error: 'Choose at least one JPG, PNG, WebP, AVIF or GIF image.' });
     return;
@@ -149,8 +390,8 @@ api.post('/jerseys/:id/photos', requireOwner, upload.array('photos', 12), async 
   res.status(201).json(store.getJersey(id));
 });
 
-api.delete('/jerseys/:id/photos/:photoId', requireOwner, async (req, res) => {
-  const id = idParam(req, res);
+api.delete('/jerseys/:id/photos/:photoId', requireUser, async (req, res) => {
+  const id = ownJersey(req, res)?.id;
   const photoId = id && idParam(req, res, 'photoId');
   if (!id || !photoId) return;
   const file = store.deletePhoto(id, photoId);
@@ -162,10 +403,50 @@ api.delete('/jerseys/:id/photos/:photoId', requireOwner, async (req, res) => {
   res.json(store.getJersey(id));
 });
 
-api.post('/jerseys/:id/photos/:photoId/cover', requireOwner, (req, res) => {
-  const id = idParam(req, res);
+api.post('/jerseys/:id/photos/:photoId/cover', requireUser, (req, res) => {
+  const id = ownJersey(req, res)?.id;
   const photoId = id && idParam(req, res, 'photoId');
   if (!id || !photoId) return;
   if (!store.makeCover(id, photoId)) res.status(404).json({ error: 'Photo not found' });
   else res.json(store.getJersey(id));
+});
+
+/* ---------- Wishlist (private to each user) ---------- */
+
+api.get('/wishlist', requireUser, (_req, res) => {
+  res.json(store.listWishes((res.locals.user as store.User).id));
+});
+
+api.get('/wishlist/:id', requireUser, (req, res) => {
+  const id = idParam(req, res);
+  if (!id) return;
+  const wish = store.getWish((res.locals.user as store.User).id, id);
+  if (!wish) res.status(404).json({ error: 'That wish isn’t on your list' });
+  else res.json(wish);
+});
+
+api.post('/wishlist', requireUser, (req, res) => {
+  const parsed = wishSchema.safeParse(req.body);
+  if (!parsed.success) return badRequest(res, parsed.error);
+  res.status(201).json(store.createWish((res.locals.user as store.User).id, parsed.data as store.WishInput));
+});
+
+api.put('/wishlist/:id', requireUser, (req, res) => {
+  const id = idParam(req, res);
+  if (!id) return;
+  const parsed = wishPatchSchema.safeParse(req.body);
+  if (!parsed.success) return badRequest(res, parsed.error);
+  const wish = store.updateWish((res.locals.user as store.User).id, id, parsed.data as Partial<store.WishInput>);
+  if (!wish) res.status(404).json({ error: 'That wish isn’t on your list' });
+  else res.json(wish);
+});
+
+api.delete('/wishlist/:id', requireUser, (req, res) => {
+  const id = idParam(req, res);
+  if (!id) return;
+  if (!store.deleteWish((res.locals.user as store.User).id, id)) {
+    res.status(404).json({ error: 'That wish isn’t on your list' });
+    return;
+  }
+  res.status(204).end();
 });

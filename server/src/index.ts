@@ -7,7 +7,7 @@ import {
   IS_PROD,
   PORT,
   UPLOADS_DIR,
-  USING_DEFAULT_PASSWORD,
+  USING_RANDOM_SECRET,
 } from './config.js';
 import { api } from './routes.js';
 import { seedIfEmpty } from './seed.js';
@@ -44,7 +44,7 @@ if (IS_PROD && existsSync(CLIENT_DIST)) {
 
 app.use((err: Error & { code?: string }, _req: Request, res: Response, _next: NextFunction) => {
   if (err.code === 'LIMIT_FILE_SIZE') {
-    res.status(413).json({ error: 'That photo is too big (15 MB max).' });
+    res.status(413).json({ error: 'That photo is too big. Try a smaller image.' });
     return;
   }
   if ('status' in err && err.status === 404) {
@@ -58,9 +58,9 @@ app.use((err: Error & { code?: string }, _req: Request, res: Response, _next: Ne
 app.listen(PORT, () => {
   const url = `http://localhost:${PORT}`;
   console.log(IS_PROD ? `\n  Jersey collection running at ${url}\n` : `  API ready at ${url}/api`);
-  if (USING_DEFAULT_PASSWORD) {
+  if (USING_RANDOM_SECRET) {
     console.warn(
-      '  ⚠  Owner password is the default "change-me". Set OWNER_PASSWORD in server/.env.',
+      '  ⚠  No JWT_SECRET in server/.env, so everyone is logged out when the server restarts.',
     );
   }
   if (IS_PROD && !existsSync(CLIENT_DIST)) {

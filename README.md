@@ -1,8 +1,8 @@
 # PG23 Jersey Collection
 
 A personal football jersey collection, built as an installable web app (PWA).
-Browse the gallery, search and filter, open any shirt for its full details, and log in
-as the owner to add, edit and photograph new jerseys. It runs on your own computer, and
+Browse the gallery, search and filter, open any shirt for its full details, and create an
+account to build, edit and photograph your own collection. It runs on your own computer, and
 once installed it opens like a normal app and still works offline.
 
 ![Gallery](docs/gallery.png)
@@ -26,9 +26,8 @@ comes built into Node.js.
    ```bash
    npm install
    ```
-3. Set your owner password. Copy `server/.env.example` to `server/.env`, then open
-   `server/.env` and change `OWNER_PASSWORD` and `JWT_SECRET`.
-   (If you skip this, the password is `change-me`.)
+3. Copy `server/.env.example` to `server/.env` and set `JWT_SECRET` to any long random
+   text. (If you skip this, everyone is logged out whenever the server restarts.)
 4. Start the app:
    ```bash
    npm run dev
@@ -39,7 +38,8 @@ You can also press **Ctrl+Shift+B** (Cmd+Shift+B on Mac) to run `npm run dev` fr
 Stop the app with **Ctrl+C** in the terminal.
 
 The first time it starts, the app adds 6 **sample** jerseys so the gallery isn't empty.
-Log in as the owner and click **Remove samples** when you're ready to add your own.
+The first person to **Sign up** becomes the site owner and gets these jerseys; click
+**Remove samples** in **My collection** when you're ready to add your own.
 
 ## Install it as an app
 
@@ -58,8 +58,13 @@ The installed app needs `npm start` running to add or edit jerseys.
 
 ## Using it
 
-- **Owner login**: click **Owner** in the top bar and enter your password. Only the owner
-  sees Add, Edit, Delete and the price you paid. Visitors can only browse.
+- **Accounts**: click **Sign up** to create an account with your name, email and password,
+  and **Log in** to come back. Everyone gets their own **My collection**, which only they
+  can change. The first account is the site owner: their jerseys are the public
+  **PG23 Collection** shown on the home page. Only a jersey's owner sees the price paid.
+- **Forgot password?** on the login page sends a reset link that works once and expires in
+  1 hour. Until you add email settings to `server/.env` (see `server/.env.example`; Gmail
+  works with an App Password), the link is printed in the terminal where the app runs.
 - **Add a jersey**: only club and season are required. Add as many photos as you like; the
   first one is the cover (use the star on a photo to make it the cover).
 - **No photo yet?** The app draws the shirt in the colours you pick, with the player's name

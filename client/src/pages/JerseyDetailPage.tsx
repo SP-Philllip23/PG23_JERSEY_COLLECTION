@@ -11,7 +11,7 @@ import { useJersey } from '../lib/useJerseys';
 function Row({ label, value }: { label: string; value: string | null | undefined }) {
   if (!value) return null;
   return (
-    <div className="flex items-baseline justify-between gap-4 border-b border-white/[0.06] py-3 last:border-0">
+    <div className="flex items-baseline justify-between gap-4 border-b border-fg/[0.06] py-3 last:border-0">
       <dt className="text-sm text-ink-400">{label}</dt>
       <dd className="text-right text-sm font-medium text-ink-100">{value}</dd>
     </div>
@@ -21,7 +21,7 @@ function Row({ label, value }: { label: string; value: string | null | undefined
 export function JerseyDetailPage() {
   const id = Number(useParams().id);
   const { jersey, setJersey, loading, error } = useJersey(id);
-  const { owner } = useAuth();
+  const { user } = useAuth();
   const navigate = useNavigate();
   const [photoIndex, setPhotoIndex] = useState(0);
   const [busy, setBusy] = useState(false);
@@ -34,7 +34,7 @@ export function JerseyDetailPage() {
       <ErrorState
         message={error ?? 'Jersey not found'}
         action={
-          <Link to="/" className="btn-ghost">
+          <Link to={user ? '/collection' : '/showcase'} className="btn-ghost">
             Back to collection
           </Link>
         }
@@ -42,6 +42,8 @@ export function JerseyDetailPage() {
     );
   }
 
+  const mine = !!user && jersey.userId === user.id;
+  const backTo = mine ? '/collection' : '/showcase';
   const photos = jersey.photos;
   const current = photos[Math.min(photoIndex, photos.length - 1)];
   const step = (d: number) => setPhotoIndex((i) => (i + d + photos.length) % photos.length);
@@ -60,13 +62,13 @@ export function JerseyDetailPage() {
       return;
     setBusy(true);
     await api.deleteJersey(jersey.id);
-    navigate('/', { replace: true });
+    navigate(backTo, { replace: true });
   };
 
   return (
     <div className="mx-auto max-w-6xl">
       <button
-        onClick={() => (history.length > 1 ? navigate(-1) : navigate('/'))}
+        onClick={() => (history.length > 1 ? navigate(-1) : navigate(backTo))}
         className="mb-5 inline-flex items-center gap-1.5 text-sm text-ink-400 hover:text-ink-100"
       >
         <ArrowLeft size={16} /> Back to collection
@@ -147,18 +149,18 @@ export function JerseyDetailPage() {
 
           <div className="mt-4 flex items-center gap-2">
             <span
-              className="h-6 w-6 rounded-full border border-white/20"
+              className="h-6 w-6 rounded-full border border-fg/20"
               style={{ background: jersey.primaryColor }}
               title="Main colour"
             />
             <span
-              className="h-6 w-6 rounded-full border border-white/20"
+              className="h-6 w-6 rounded-full border border-fg/20"
               style={{ background: jersey.secondaryColor }}
               title="Second colour"
             />
           </div>
 
-          {owner && (
+          {mine && (
             <div className="mt-6 flex flex-wrap gap-2">
               <Link to={`/jerseys/${jersey.id}/edit`} className="btn-primary">
                 <Pencil size={15} /> Edit
@@ -183,7 +185,7 @@ export function JerseyDetailPage() {
             <Row label="Manufacturer" value={jersey.brand} />
             <Row label="Sponsor" value={jersey.sponsor} />
             <Row label="Acquired" value={formatDate(jersey.acquiredOn)} />
-            {owner && <Row label="Price paid" value={formatMoney(jersey.pricePaid)} />}
+            {mine && <Row label="Price paid" value={formatMoney(jersey.pricePaid)} />}
           </dl>
 
           {jersey.notes && (

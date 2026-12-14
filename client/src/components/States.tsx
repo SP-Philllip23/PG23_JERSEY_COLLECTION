@@ -6,10 +6,10 @@ export function LoadingGrid() {
     <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4">
       {Array.from({ length: 8 }, (_, i) => (
         <div key={i} className="card overflow-hidden">
-          <div className="aspect-[4/5] animate-pulse bg-white/[0.04]" />
+          <div className="aspect-[4/5] animate-pulse bg-fg/[0.04]" />
           <div className="space-y-2 p-4">
-            <div className="h-4 w-2/3 animate-pulse rounded bg-white/[0.06]" />
-            <div className="h-3 w-1/2 animate-pulse rounded bg-white/[0.04]" />
+            <div className="h-4 w-2/3 animate-pulse rounded bg-fg/[0.06]" />
+            <div className="h-3 w-1/2 animate-pulse rounded bg-fg/[0.04]" />
           </div>
         </div>
       ))}

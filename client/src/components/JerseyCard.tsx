@@ -9,7 +9,7 @@ export function JerseyCard({ jersey, index }: { jersey: Jersey; index: number })
   return (
     <Link
       to={`/jerseys/${jersey.id}`}
-      className="card group animate-rise overflow-hidden transition duration-300 hover:-translate-y-1 hover:border-white/15 hover:shadow-2xl hover:shadow-black/40"
+      className="card group animate-rise overflow-hidden transition duration-300 hover:-translate-y-1 hover:border-fg/15 hover:shadow-2xl hover:shadow-black/40"
       style={{ animationDelay: `${Math.min(index, 12) * 30}ms` }}
     >
       <div className="relative aspect-[4/5] overflow-hidden bg-ink-950/50">
@@ -40,7 +40,7 @@ export function JerseyCard({ jersey, index }: { jersey: Jersey; index: number })
           />
         )}
         {jersey.isSample && (
-          <span className="chip absolute bottom-3 left-3 border-white/10 bg-ink-950/70 backdrop-blur">
+          <span className="chip absolute bottom-3 left-3 border-fg/10 bg-ink-950/70 backdrop-blur">
             Sample
           </span>
         )}

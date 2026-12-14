@@ -13,15 +13,28 @@ if (existsSync(envFile)) process.loadEnvFile(envFile);
 export const IS_PROD = process.env.NODE_ENV === 'production';
 export const PORT = Number(process.env.PORT ?? 3001);
 
-export const DATA_DIR = path.join(SERVER_ROOT, 'data');
+// Where the database and photos are kept. Set DATA_DIR to use another folder (e.g. for testing).
+export const DATA_DIR = path.resolve(process.env.DATA_DIR || path.join(SERVER_ROOT, 'data'));
 export const UPLOADS_DIR = path.join(DATA_DIR, 'uploads');
 export const DB_FILE = path.join(DATA_DIR, 'jerseys.db');
 export const CLIENT_DIST = path.resolve(SERVER_ROOT, '..', 'client', 'dist');
 mkdirSync(UPLOADS_DIR, { recursive: true });
 
-const DEFAULT_PASSWORD = 'change-me';
-export const OWNER_PASSWORD = process.env.OWNER_PASSWORD || DEFAULT_PASSWORD;
-export const USING_DEFAULT_PASSWORD = OWNER_PASSWORD === DEFAULT_PASSWORD;
-
 // Without a configured secret, logins only last until the server restarts.
 export const JWT_SECRET = process.env.JWT_SECRET || randomBytes(32).toString('hex');
+export const USING_RANDOM_SECRET = !process.env.JWT_SECRET;
+
+// The address people open the app at, used to build links in emails.
+export const APP_URL = (
+  process.env.APP_URL || (IS_PROD ? `http://localhost:${PORT}` : 'http://localhost:5173')
+).replace(/\/+$/, '');
+
+// Outgoing email (for password reset links). Without SMTP_HOST, links are printed in the terminal.
+export const SMTP = {
+  host: process.env.SMTP_HOST || '',
+  port: Number(process.env.SMTP_PORT || 587),
+  user: process.env.SMTP_USER || '',
+  pass: process.env.SMTP_PASS || '',
+  from: process.env.MAIL_FROM || process.env.SMTP_USER || '',
+};
+export const EMAIL_ENABLED = !!SMTP.host;

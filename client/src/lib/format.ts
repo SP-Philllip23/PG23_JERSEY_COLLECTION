@@ -27,3 +27,21 @@ export function seasonYear(season: string) {
   const m = season.match(/\d{4}/);
   return m ? Number(m[0]) : 0;
 }
+
+/** Headline numbers for a set of jerseys: count, clubs, signed shirts and the span of seasons. */
+export function collectionStats(jerseys: Jersey[]) {
+  const years = jerseys.map((j) => seasonYear(j.season)).filter(Boolean);
+  const [from, to] = years.length ? [Math.min(...years), Math.max(...years)] : [0, 0];
+  return {
+    total: jerseys.length,
+    clubs: new Set(jerseys.map((j) => j.club)).size,
+    signed: jerseys.filter((j) => j.signed).length,
+    span: !years.length ? '—' : from === to ? String(from) : `${from}–${to}`,
+  };
+}
+
+/** "Cristiano Ronaldo" → "CR", "Ronaldo" → "R". */
+export function initials(name: string) {
+  const parts = name.trim().split(/\s+/);
+  return ((parts[0]?.[0] ?? '') + (parts.length > 1 ? parts[parts.length - 1][0] : '')).toUpperCase();
+}

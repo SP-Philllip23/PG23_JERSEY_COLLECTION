@@ -1,4 +1,4 @@
-import { countJerseys, createJersey, type JerseyInput } from './db.js';
+import { createJersey, isEmpty, type JerseyInput } from './db.js';
 
 const base = {
   playerName: null,
@@ -29,7 +29,7 @@ const SAMPLES: JerseyInput[] = [
     primaryColor: '#c8102e',
     secondaryColor: '#ffffff',
     favorite: true,
-    notes: 'This is a sample jersey. Log in as the owner and use "Remove samples" to clear these.',
+    notes: 'This is a sample jersey. Log in and use "Remove samples" to clear these.',
   },
   {
     ...base,
@@ -109,7 +109,8 @@ const SAMPLES: JerseyInput[] = [
 ];
 
 export function seedIfEmpty() {
-  if (countJerseys() > 0) return;
-  for (const s of SAMPLES) createJersey(s, true);
+  // Only on a brand-new install: once anyone has registered, an empty collection stays empty.
+  if (!isEmpty()) return;
+  for (const s of SAMPLES) createJersey(s, null, true);
   console.log(`Added ${SAMPLES.length} sample jerseys (you can remove them from the app).`);
 }

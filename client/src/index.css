@@ -20,11 +20,43 @@
   --color-pitch-600: #0f9455;
 
   --color-gold-400: #f5c451;
+
+  /* Thin borders and tinted surfaces: white on dark, near-black on light. */
+  --color-fg: #ffffff;
+  /* Text on the green accent (buttons, badges), dark in both themes for contrast. */
+  --color-on-accent: #07090e;
+}
+
+/* Light theme: the same names with light values, so every page follows without changes. */
+:root[data-theme='light'] {
+  --color-ink-950: #e9edf3;
+  --color-ink-900: #f3f5f9;
+  --color-ink-850: #ffffff;
+  --color-ink-800: #eef1f6;
+  --color-ink-700: #dfe4ec;
+  --color-ink-600: #c3cad7;
+  --color-ink-400: #5a6478;
+  --color-ink-300: #394153;
+  --color-ink-100: #0d121c;
+
+  /* Darker accents so text stays readable on white. */
+  --color-pitch-300: #0c7a45;
+  --color-pitch-400: #0e8a4e;
+  --color-gold-400: #a86a05;
+  --color-red-200: #9f1d1d;
+  --color-red-300: #b42323;
+
+  --color-fg: #0b1220;
 }
 
 @layer base {
   html {
     color-scheme: dark;
+  }
+  html[data-theme='light'] {
+    color-scheme: light;
+  }
+  html {
     -webkit-tap-highlight-color: transparent;
   }
   body {
@@ -41,30 +73,30 @@
 }
 
 @utility card {
-  @apply rounded-2xl border border-white/[0.07] bg-ink-850/80 shadow-[0_1px_0_0_rgb(255_255_255/0.04)_inset] backdrop-blur;
+  @apply rounded-2xl border border-fg/[0.07] bg-ink-850/80 shadow-[0_1px_0_0_rgb(255_255_255/0.04)_inset] backdrop-blur;
 }
 @utility btn {
   @apply inline-flex items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold transition
     disabled:cursor-not-allowed disabled:opacity-50;
 }
 @utility btn-primary {
-  @apply btn bg-pitch-500 text-ink-950 hover:bg-pitch-400 active:bg-pitch-600;
+  @apply btn bg-pitch-500 text-on-accent hover:bg-pitch-400 active:bg-pitch-600;
 }
 @utility btn-ghost {
-  @apply btn border border-white/10 bg-white/[0.03] text-ink-100 hover:bg-white/[0.08];
+  @apply btn border border-fg/10 bg-fg/[0.03] text-ink-100 hover:bg-fg/[0.08];
 }
 @utility btn-danger {
   @apply btn border border-red-500/30 bg-red-500/10 text-red-300 hover:bg-red-500/20;
 }
 @utility field {
-  @apply w-full rounded-xl border border-white/10 bg-ink-950/60 px-3.5 py-2.5 text-sm text-ink-100
+  @apply w-full rounded-xl border border-fg/10 bg-ink-950/60 px-3.5 py-2.5 text-sm text-ink-100
     placeholder:text-ink-400 transition focus:border-pitch-500/70 focus:outline-none focus:ring-2 focus:ring-pitch-500/25;
 }
 @utility label {
   @apply mb-1.5 block text-xs font-semibold uppercase tracking-wider text-ink-400;
 }
 @utility chip {
-  @apply inline-flex items-center gap-1 rounded-full border border-white/10 bg-white/[0.04] px-2.5 py-1 text-xs font-medium text-ink-300;
+  @apply inline-flex items-center gap-1 rounded-full border border-fg/10 bg-fg/[0.04] px-2.5 py-1 text-xs font-medium text-ink-300;
 }
 @utility display {
   @apply font-display font-bold uppercase tracking-wide;

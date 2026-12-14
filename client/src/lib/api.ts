@@ -1,4 +1,4 @@
-import type { Jersey, JerseyInput } from './types';
+import type { Jersey, JerseyInput, User, Wish, WishInput } from './types';
 
 export class ApiError extends Error {
   constructor(
@@ -29,13 +29,54 @@ async function request<T>(url: string, init: RequestInit = {}): Promise<T> {
 
 const json = (data: unknown) => JSON.stringify(data);
 
-export const api = {
-  me: () => request<{ owner: boolean; defaultPassword: boolean }>('/api/auth/me'),
-  login: (password: string) =>
-    request<{ owner: boolean }>('/api/auth/login', { method: 'POST', body: json({ password }) }),
-  logout: () => request<{ owner: boolean }>('/api/auth/logout', { method: 'POST' }),
+export type JerseyScope = 'mine' | 'showcase';
 
-  listJerseys: () => request<Jersey[]>('/api/jerseys'),
+export const api = {
+  me: () => request<{ user: User | null }>('/api/auth/me'),
+  login: (email: string, password: string) =>
+    request<{ user: User }>('/api/auth/login', { method: 'POST', body: json({ email, password }) }),
+  register: (name: string, email: string, password: string) =>
+    request<{ user: User }>('/api/auth/register', {
+      method: 'POST',
+      body: json({ name, email, password }),
+    }),
+  updateProfile: (name: string) =>
+    request<{ user: User }>('/api/auth/me', { method: 'PATCH', body: json({ name }) }),
+  uploadAvatar: (image: Blob) => {
+    const form = new FormData();
+    form.append('avatar', image, 'avatar.jpg');
+    return request<{ user: User }>('/api/auth/me/avatar', { method: 'POST', body: form });
+  },
+  removeAvatar: () => request<{ user: User }>('/api/auth/me/avatar', { method: 'DELETE' }),
+  changePassword: (currentPassword: string, newPassword: string) =>
+    request<{ user: User }>('/api/auth/me/password', {
+      method: 'POST',
+      body: json({ currentPassword, newPassword }),
+    }),
+  deleteAccount: (password: string) =>
+    request<{ user: null }>('/api/auth/me', { method: 'DELETE', body: json({ password }) }),
+  changeEmail: (newEmail: string, password: string) =>
+    request<{ user: User; emailEnabled: boolean }>('/api/auth/me/email', {
+      method: 'POST',
+      body: json({ newEmail, password }),
+    }),
+  cancelEmailChange: () => request<{ user: User }>('/api/auth/me/email', { method: 'DELETE' }),
+  confirmEmail: (token: string) =>
+    request<{ email: string }>('/api/auth/email/confirm', { method: 'POST', body: json({ token }) }),
+  logout: () => request<{ user: null }>('/api/auth/logout', { method: 'POST' }),
+  forgotPassword: (email: string) =>
+    request<{ ok: true; emailEnabled: boolean }>('/api/auth/forgot', {
+      method: 'POST',
+      body: json({ email }),
+    }),
+  checkResetToken: (token: string) =>
+    request<{ valid: boolean }>(`/api/auth/reset/${encodeURIComponent(token)}`),
+  resetPassword: (token: string, password: string) =>
+    request<{ user: User }>('/api/auth/reset', { method: 'POST', body: json({ token, password }) }),
+
+  /** "mine" is the logged-in user's collection; "showcase" is the site owner's public one. */
+  listJerseys: (scope: JerseyScope) =>
+    request<Jersey[]>(scope === 'mine' ? '/api/jerseys?scope=mine' : '/api/jerseys'),
   getJersey: (id: number) => request<Jersey>(`/api/jerseys/${id}`),
   createJersey: (data: JerseyInput) =>
     request<Jersey>('/api/jerseys', { method: 'POST', body: json(data) }),
@@ -53,4 +94,12 @@ export const api = {
     request<Jersey>(`/api/jerseys/${id}/photos/${photoId}`, { method: 'DELETE' }),
   makeCover: (id: number, photoId: number) =>
     request<Jersey>(`/api/jerseys/${id}/photos/${photoId}/cover`, { method: 'POST' }),
+
+  listWishes: () => request<Wish[]>('/api/wishlist'),
+  getWish: (id: number) => request<Wish>(`/api/wishlist/${id}`),
+  createWish: (data: WishInput) =>
+    request<Wish>('/api/wishlist', { method: 'POST', body: json(data) }),
+  updateWish: (id: number, data: Partial<WishInput>) =>
+    request<Wish>(`/api/wishlist/${id}`, { method: 'PUT', body: json(data) }),
+  deleteWish: (id: number) => request<void>(`/api/wishlist/${id}`, { method: 'DELETE' }),
 };
