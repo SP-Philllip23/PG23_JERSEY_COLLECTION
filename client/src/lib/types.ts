@@ -82,3 +82,19 @@ export type Wish = {
 };
 
 export type WishInput = Omit<Wish, 'id' | 'createdAt' | 'updatedAt'>;
+
+export type RestoreResult = {
+  jerseysAdded: number;
+  jerseysSkipped: number;
+  wishesAdded: number;
+  wishesSkipped: number;
+  photosAdded: number;
+  avatarRestored: boolean;
+  problems: string[];
+};
+
+export type ImportResult = {
+  added: number;
+  skipped: number;
+  errors: { row: number; message: string }[];
+};

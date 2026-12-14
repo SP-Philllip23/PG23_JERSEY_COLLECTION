@@ -16,6 +16,7 @@ import {
   verifyPassword,
 } from './auth.js';
 import { APP_URL, EMAIL_ENABLED, UPLOADS_DIR } from './config.js';
+import { buildBackup, importJerseys, restoreBackup } from './backup.js';
 import * as store from './db.js';
 import { sendEmailChangeEmail, sendResetEmail } from './mail.js';
 import {
@@ -449,4 +450,45 @@ api.delete('/wishlist/:id', requireUser, (req, res) => {
     return;
   }
   res.status(204).end();
+});
+
+/* ---------- Backup, restore and spreadsheet import ---------- */
+
+api.get('/backup', requireUser, async (_req, res) => {
+  const zip = await buildBackup(res.locals.user as store.User);
+  const date = new Date().toISOString().slice(0, 10);
+  res.setHeader('Content-Type', 'application/zip');
+  res.setHeader('Content-Disposition', `attachment; filename="pg23-backup-${date}.zip"`);
+  res.setHeader('Cache-Control', 'no-store');
+  res.end(Buffer.from(zip));
+});
+
+const backupUpload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 300 * 1024 * 1024, files: 1 },
+});
+
+api.post('/restore', requireUser, backupUpload.single('backup'), async (req, res) => {
+  if (!req.file) {
+    res.status(400).json({ error: 'Choose a backup file (.zip) to restore.' });
+    return;
+  }
+  try {
+    res.json(await restoreBackup(res.locals.user as store.User, new Uint8Array(req.file.buffer)));
+  } catch (err) {
+    res.status(400).json({ error: (err as Error).message });
+  }
+});
+
+api.post('/jerseys/import', requireUser, (req, res) => {
+  const rows = (req.body as { jerseys?: unknown })?.jerseys;
+  if (!Array.isArray(rows) || rows.length === 0) {
+    res.status(400).json({ error: 'There are no rows to import.' });
+    return;
+  }
+  if (rows.length > 2000) {
+    res.status(400).json({ error: 'That’s more than 2,000 rows. Split the file and import it in parts.' });
+    return;
+  }
+  res.json(importJerseys(res.locals.user as store.User, rows));
 });

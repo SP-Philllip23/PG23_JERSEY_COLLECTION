@@ -8,6 +8,7 @@ import { ConfirmEmailPage } from './pages/ConfirmEmailPage';
 import { ForgotPasswordPage } from './pages/ForgotPasswordPage';
 import { GalleryPage } from './pages/GalleryPage';
 import { HomePage } from './pages/HomePage';
+import { ImportPage } from './pages/ImportPage';
 import { JerseyDetailPage } from './pages/JerseyDetailPage';
 import { JerseyFormPage } from './pages/JerseyFormPage';
 import { LoginPage } from './pages/LoginPage';
@@ -41,6 +42,7 @@ const router = createBrowserRouter([
       { path: '/wishlist', element: <WishlistPage /> },
       { path: '/stats', element: <StatsPage /> },
       { path: '/timeline', element: <TimelinePage /> },
+      { path: '/import', element: <ImportPage /> },
       { path: '/forgot-password', element: <ForgotPasswordPage /> },
       { path: '/reset-password', element: <ResetPasswordPage /> },
       { path: '/confirm-email', element: <ConfirmEmailPage /> },

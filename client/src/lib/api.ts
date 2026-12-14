@@ -1,4 +1,12 @@
-import type { Jersey, JerseyInput, User, Wish, WishInput } from './types';
+import type {
+  ImportResult,
+  Jersey,
+  JerseyInput,
+  RestoreResult,
+  User,
+  Wish,
+  WishInput,
+} from './types';
 
 export class ApiError extends Error {
   constructor(
@@ -102,4 +110,14 @@ export const api = {
   updateWish: (id: number, data: Partial<WishInput>) =>
     request<Wish>(`/api/wishlist/${id}`, { method: 'PUT', body: json(data) }),
   deleteWish: (id: number) => request<void>(`/api/wishlist/${id}`, { method: 'DELETE' }),
+
+  /** Opening this address downloads the logged-in user's backup .zip. */
+  backupUrl: '/api/backup',
+  restoreBackup: (file: File) => {
+    const form = new FormData();
+    form.append('backup', file);
+    return request<RestoreResult>('/api/restore', { method: 'POST', body: form });
+  },
+  importJerseys: (jerseys: JerseyInput[]) =>
+    request<ImportResult>('/api/jerseys/import', { method: 'POST', body: json({ jerseys }) }),
 };

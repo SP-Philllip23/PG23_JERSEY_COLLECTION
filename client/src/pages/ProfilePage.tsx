@@ -25,6 +25,7 @@ import {
 import { Link, Navigate, useNavigate } from 'react-router';
 import { FormError, PasswordField, PasswordStrength, passwordOk } from '../components/AuthShell';
 import { Avatar } from '../components/Avatar';
+import { BackupCard } from '../components/BackupCard';
 import { AvatarCropper } from '../components/AvatarCropper';
 import { useAuth } from '../lib/auth';
 import { collectionStats, formatDate } from '../lib/format';
@@ -63,9 +64,9 @@ export function ProfilePage() {
 }
 
 function Profile({ user }: { user: User }) {
-  const { updateName, updateAvatar, logout } = useAuth();
+  const { updateName, updateAvatar, logout, refresh } = useAuth();
   const navigate = useNavigate();
-  const { jerseys } = useJerseys('mine');
+  const { jerseys, reload: reloadJerseys } = useJerseys('mine');
   const [name, setName] = useState(user.name);
   const [saved, setSaved] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -307,6 +308,13 @@ function Profile({ user }: { user: User }) {
       <ChangeEmail user={user} />
 
       <ChangePassword />
+
+      <BackupCard
+        onRestored={() => {
+          reloadJerseys();
+          refresh().catch(() => undefined);
+        }}
+      />
 
       <DangerZone
         user={user}

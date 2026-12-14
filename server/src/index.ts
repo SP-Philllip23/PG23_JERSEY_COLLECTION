@@ -17,6 +17,8 @@ seedIfEmpty();
 
 const app = express();
 app.disable('x-powered-by');
+// Spreadsheet imports can be large; everything else stays small.
+app.use('/api/jerseys/import', express.json({ limit: '5mb' }));
 app.use(express.json({ limit: '1mb' }));
 app.use(cookieParser());
 
