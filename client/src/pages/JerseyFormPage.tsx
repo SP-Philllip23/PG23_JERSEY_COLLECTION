@@ -1,10 +1,12 @@
 import { ArrowLeft, ImagePlus, Star, Trash2, X } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
-import { Navigate, useNavigate, useParams } from 'react-router';
+import { Link, Navigate, useNavigate, useParams, useSearchParams } from 'react-router';
+import { DuplicateWarning } from '../components/DuplicateWarning';
 import { JerseyArt } from '../components/JerseyArt';
 import { ErrorState } from '../components/States';
 import { api } from '../lib/api';
 import { useAuth } from '../lib/auth';
+import { findSameShirt } from '../lib/format';
 import { useJerseys } from '../lib/useJerseys';
 import {
   CONDITIONS,
@@ -13,6 +15,7 @@ import {
   VERSIONS,
   type Jersey,
   type JerseyInput,
+  type Wish,
 } from '../lib/types';
 
 const EMPTY: JerseyInput = {
@@ -67,9 +70,13 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
 export function JerseyFormPage() {
   const params = useParams();
   const editingId = params.id ? Number(params.id) : null;
-  const { owner, ready } = useAuth();
+  const { user, ready } = useAuth();
   const navigate = useNavigate();
-  const { jerseys } = useJerseys();
+  const { jerseys } = useJerseys('mine');
+  // "Got it!" on the wishlist opens this form with ?wish=ID: start from that wish.
+  const [search] = useSearchParams();
+  const wishId = !editingId && search.get('wish') ? Number(search.get('wish')) : null;
+  const [fromWish, setFromWish] = useState<Wish | null>(null);
 
   const [form, setForm] = useState<JerseyInput>(EMPTY);
   const [existing, setExisting] = useState<Jersey | null>(null);
@@ -90,6 +97,30 @@ export function JerseyFormPage() {
       .catch((e: Error) => setLoadError(e.message));
   }, [editingId]);
 
+  useEffect(() => {
+    if (!wishId) return;
+    api
+      .getWish(wishId)
+      .then((w) => {
+        setFromWish(w);
+        setForm({
+          ...EMPTY,
+          club: w.club,
+          season: w.season ?? '',
+          kitType: w.kitType,
+          playerName: w.playerName ?? '',
+          playerNumber: w.playerNumber ?? '',
+          version: w.version,
+          size: w.size ?? '',
+          primaryColor: w.primaryColor,
+          secondaryColor: w.secondaryColor,
+          notes: w.notes ?? '',
+          acquiredOn: new Date().toLocaleDateString('en-CA'),
+        });
+      })
+      .catch(() => undefined);
+  }, [wishId]);
+
   const previews = useMemo(() => newFiles.map((f) => URL.createObjectURL(f)), [newFiles]);
   useEffect(() => () => previews.forEach((u) => URL.revokeObjectURL(u)), [previews]);
 
@@ -104,9 +135,16 @@ export function JerseyFormPage() {
     };
   }, [jerseys]);
 
-  if (ready && !owner) return <Navigate to="/login" replace />;
+  if (ready && !user) {
+    return <Navigate to={`/login?next=${encodeURIComponent(location.pathname)}`} replace />;
+  }
   if (loadError) return <ErrorState message={loadError} />;
   if (editingId && !existing) return <div className="card mx-auto h-96 max-w-4xl animate-pulse" />;
+  if (existing && user && existing.userId !== user.id) {
+    return <ErrorState message="You can only edit jerseys in your own collection." />;
+  }
+
+  const duplicates = findSameShirt(form, jerseys, editingId);
 
   const set = <K extends keyof JerseyInput>(key: K, value: JerseyInput[K]) =>
     setForm((f) => ({ ...f, [key]: value }));
@@ -124,6 +162,8 @@ export function JerseyFormPage() {
         ? await api.updateJersey(editingId, form)
         : await api.createJersey(form);
       if (newFiles.length) await api.uploadPhotos(saved.id, newFiles);
+      // It's in the collection now, so it comes off the wishlist.
+      if (fromWish) await api.deleteWish(fromWish.id).catch(() => undefined);
       navigate(`/jerseys/${saved.id}`, { replace: true });
     } catch (err) {
       setError((err as Error).message);
@@ -159,16 +199,43 @@ export function JerseyFormPage() {
         </div>
         <div>
           <h1 className="display text-4xl">{editingId ? 'Edit jersey' : 'Add a jersey'}</h1>
-          <p className="text-sm text-ink-400">Only club and season are required.</p>
+          <p className="text-sm text-ink-400">
+            {fromWish
+              ? 'Filled in from your wishlist. Add photos and details, and it comes off your wishlist when you save.'
+              : 'Only club and season are required.'}
+          </p>
         </div>
       </div>
+
+      {duplicates.length > 0 && (
+        <DuplicateWarning>
+          You already have{' '}
+          {duplicates.map((d, i) => (
+            <span key={d.id}>
+              {i > 0 && ', '}
+              <Link to={`/jerseys/${d.id}`} target="_blank" className="font-semibold underline">
+                {d.club} {d.season} {d.kitType}
+                {d.playerName ? ` (${d.playerName})` : ''}
+              </Link>
+            </span>
+          ))}{' '}
+          in your collection. You can still save this one if it’s a second copy or a different
+          version.
+        </DuplicateWarning>
+      )}
 
       <Section title="The shirt">
         <Field label="Club or team *">
           <input className="field" list="clubs" required maxLength={80} {...text('club')} />
         </Field>
         <Field label="Season *" hint="For example 2024/25, or 2022 for a tournament shirt">
-          <input className="field" required maxLength={20} placeholder="2024/25" {...text('season')} />
+          <input
+            className="field"
+            required
+            maxLength={20}
+            placeholder="2024/25"
+            {...text('season')}
+          />
         </Field>
         <Field label="Kit type">
           <select className="field" {...text('kitType')}>
@@ -251,7 +318,9 @@ export function JerseyFormPage() {
             step="0.01"
             className="field"
             value={form.pricePaid ?? ''}
-            onChange={(e) => set('pricePaid', e.target.value === '' ? null : Number(e.target.value))}
+            onChange={(e) =>
+              set('pricePaid', e.target.value === '' ? null : Number(e.target.value))
+            }
           />
         </Field>
         <div className="flex items-end gap-6 pb-2">
@@ -296,7 +365,7 @@ export function JerseyFormPage() {
                   <button
                     type="button"
                     title="Make cover"
-                    className="rounded-lg bg-white/10 p-1.5 hover:bg-white/20"
+                    className="rounded-lg bg-fg/10 p-1.5 hover:bg-fg/20"
                     onClick={() => photoAction(() => api.makeCover(existing.id, p.id))}
                   >
                     <Star size={14} />
@@ -317,7 +386,10 @@ export function JerseyFormPage() {
             </div>
           ))}
           {previews.map((url, i) => (
-            <div key={url} className="relative aspect-[4/5] overflow-hidden rounded-xl ring-2 ring-pitch-500/50">
+            <div
+              key={url}
+              className="relative aspect-[4/5] overflow-hidden rounded-xl ring-2 ring-pitch-500/50"
+            >
               <img src={url} alt="" className="h-full w-full object-cover" />
               <span className="chip absolute left-2 top-2 bg-ink-950/80">New</span>
               <button
@@ -333,7 +405,7 @@ export function JerseyFormPage() {
           <button
             type="button"
             onClick={() => fileInput.current?.click()}
-            className="flex aspect-[4/5] flex-col items-center justify-center gap-2 rounded-xl border-2 border-dashed border-white/10 text-ink-400 transition hover:border-pitch-500/50 hover:text-pitch-300"
+            className="flex aspect-[4/5] flex-col items-center justify-center gap-2 rounded-xl border-2 border-dashed border-fg/10 text-ink-400 transition hover:border-pitch-500/50 hover:text-pitch-300"
           >
             <ImagePlus size={22} />
             <span className="text-xs font-medium">Add photos</span>
@@ -353,16 +425,30 @@ export function JerseyFormPage() {
         />
       </fieldset>
 
-      <datalist id="clubs">{suggestions.clubs.map((v) => <option key={v} value={v} />)}</datalist>
-      <datalist id="leagues">{suggestions.leagues.map((v) => <option key={v} value={v} />)}</datalist>
-      <datalist id="brands">{suggestions.brands.map((v) => <option key={v} value={v} />)}</datalist>
+      <datalist id="clubs">
+        {suggestions.clubs.map((v) => (
+          <option key={v} value={v} />
+        ))}
+      </datalist>
+      <datalist id="leagues">
+        {suggestions.leagues.map((v) => (
+          <option key={v} value={v} />
+        ))}
+      </datalist>
+      <datalist id="brands">
+        {suggestions.brands.map((v) => (
+          <option key={v} value={v} />
+        ))}
+      </datalist>
       <datalist id="competitions">
-        {suggestions.competitions.map((v) => <option key={v} value={v} />)}
+        {suggestions.competitions.map((v) => (
+          <option key={v} value={v} />
+        ))}
       </datalist>
 
       {error && <p className="rounded-xl bg-red-500/10 p-3 text-sm text-red-300">{error}</p>}
 
-      <div className="sticky bottom-0 -mx-4 flex justify-end gap-2 border-t border-white/[0.06] bg-ink-900/90 px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur sm:mx-0 sm:rounded-2xl sm:border">
+      <div className="sticky bottom-0 -mx-4 flex justify-end gap-2 border-t border-fg/[0.06] bg-ink-900/90 px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur sm:mx-0 sm:rounded-2xl sm:border">
         <button type="button" className="btn-ghost" onClick={() => navigate(-1)}>
           Cancel
         </button>

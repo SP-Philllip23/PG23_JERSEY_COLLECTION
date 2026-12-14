@@ -12,8 +12,10 @@
     "cookie-parser": "^1.4.7",
     "cross-env": "^10.1.0",
     "express": "^5.3.0",
+    "fflate": "^0.8.4",
     "jsonwebtoken": "^9.0.3",
     "multer": "^2.5.0",
+    "nodemailer": "^10.6.7",
     "tsx": "^4.23.16",
     "zod": "^4.6.7"
   },
@@ -23,6 +25,7 @@
     "@types/jsonwebtoken": "^9.0.10",
     "@types/multer": "^2.3.0",
     "@types/node": "^22.15.0",
+    "@types/nodemailer": "^8.0.2",
     "typescript": "^5.9.3"
   }
 }

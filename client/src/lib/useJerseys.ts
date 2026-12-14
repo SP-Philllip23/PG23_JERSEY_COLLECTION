@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useState } from 'react';
-import { api } from './api';
+import { api, type JerseyScope } from './api';
 import type { Jersey } from './types';
 
-export function useJerseys() {
+export function useJerseys(scope: JerseyScope) {
   const [jerseys, setJerseys] = useState<Jersey[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -10,14 +10,14 @@ export function useJerseys() {
   const reload = useCallback(() => {
     setLoading(true);
     return api
-      .listJerseys()
+      .listJerseys(scope)
       .then((list) => {
         setJerseys(list);
         setError(null);
       })
       .catch((e: Error) => setError(e.message))
       .finally(() => setLoading(false));
-  }, []);
+  }, [scope]);
 
   useEffect(() => {
     reload();

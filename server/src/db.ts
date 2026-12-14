@@ -56,10 +56,83 @@ db.exec(`
   );
 
   CREATE INDEX IF NOT EXISTS idx_photos_jersey ON photos(jersey_id, position);
+
+  CREATE TABLE IF NOT EXISTS users (
+    id            INTEGER PRIMARY KEY AUTOINCREMENT,
+    name          TEXT NOT NULL,
+    email         TEXT NOT NULL UNIQUE COLLATE NOCASE,
+    password_hash TEXT NOT NULL,
+    role          TEXT NOT NULL DEFAULT 'member',
+    created_at    TEXT NOT NULL DEFAULT (datetime('now'))
+  );
+
+  CREATE TABLE IF NOT EXISTS wishlist (
+    id              INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id         INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    club            TEXT NOT NULL,
+    season          TEXT,
+    kit_type        TEXT NOT NULL DEFAULT 'Home',
+    player_name     TEXT,
+    player_number   TEXT,
+    version         TEXT NOT NULL DEFAULT 'Replica',
+    size            TEXT,
+    priority        TEXT NOT NULL DEFAULT 'Want',
+    budget          REAL,
+    link            TEXT,
+    notes           TEXT,
+    primary_color   TEXT NOT NULL DEFAULT '#da291c',
+    secondary_color TEXT NOT NULL DEFAULT '#ffffff',
+    created_at      TEXT NOT NULL DEFAULT (datetime('now')),
+    updated_at      TEXT NOT NULL DEFAULT (datetime('now'))
+  );
+  CREATE INDEX IF NOT EXISTS idx_wishlist_user ON wishlist(user_id);
+
+  CREATE TABLE IF NOT EXISTS password_resets (
+    id         INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    token_hash TEXT NOT NULL UNIQUE,
+    expires_at INTEGER NOT NULL,
+    created_at TEXT NOT NULL DEFAULT (datetime('now'))
+  );
 `);
+
+// Bumped on every password reset, so sessions from before the reset stop working.
+const userColumns = db.prepare('PRAGMA table_info(users)').all() as { name: string }[];
+if (!userColumns.some((c) => c.name === 'session_version')) {
+  db.exec('ALTER TABLE users ADD COLUMN session_version INTEGER NOT NULL DEFAULT 0');
+}
+if (!userColumns.some((c) => c.name === 'avatar')) {
+  db.exec('ALTER TABLE users ADD COLUMN avatar TEXT');
+}
+// Public collection pages: an opt-in flag, a unique link name and a short bio.
+if (!userColumns.some((c) => c.name === 'handle')) {
+  db.exec(`
+    ALTER TABLE users ADD COLUMN handle TEXT;
+    ALTER TABLE users ADD COLUMN is_public INTEGER NOT NULL DEFAULT 0;
+    ALTER TABLE users ADD COLUMN bio TEXT;
+  `);
+}
+db.exec('CREATE UNIQUE INDEX IF NOT EXISTS idx_users_handle ON users(handle) WHERE handle IS NOT NULL');
+// A requested email change waits here until the link sent to the new address is opened.
+if (!userColumns.some((c) => c.name === 'pending_email')) {
+  db.exec(`
+    ALTER TABLE users ADD COLUMN pending_email TEXT;
+    ALTER TABLE users ADD COLUMN email_token_hash TEXT;
+    ALTER TABLE users ADD COLUMN email_token_expires INTEGER;
+  `);
+}
+
+// Older databases have no owner column on jerseys: add it. Jerseys with no owner yet are
+// given to the first person who registers (the site owner).
+const jerseyColumns = db.prepare('PRAGMA table_info(jerseys)').all() as { name: string }[];
+if (!jerseyColumns.some((c) => c.name === 'user_id')) {
+  db.exec('ALTER TABLE jerseys ADD COLUMN user_id INTEGER REFERENCES users(id) ON DELETE CASCADE');
+}
+db.exec('CREATE INDEX IF NOT EXISTS idx_jerseys_user ON jerseys(user_id)');
 
 type JerseyRow = {
   id: number;
+  user_id: number | null;
   club: string;
   season: string;
   kit_type: string;
@@ -90,6 +163,7 @@ export type Photo = { id: number; url: string };
 
 export type Jersey = {
   id: number;
+  userId: number | null;
   club: string;
   season: string;
   kitType: string;
@@ -116,7 +190,7 @@ export type Jersey = {
 };
 
 /** Fields the owner can set when creating or editing a jersey (camelCase, as the API uses). */
-export type JerseyInput = Omit<Jersey, 'id' | 'isSample' | 'createdAt' | 'updatedAt' | 'photos'>;
+export type JerseyInput = Omit<Jersey, 'id' | 'userId' | 'isSample' | 'createdAt' | 'updatedAt' | 'photos'>;
 
 const COLUMN_FOR: Record<keyof JerseyInput, keyof JerseyRow> = {
   club: 'club',
@@ -143,6 +217,7 @@ const COLUMN_FOR: Record<keyof JerseyInput, keyof JerseyRow> = {
 function toJersey(row: JerseyRow, photos: PhotoRow[]): Jersey {
   return {
     id: row.id,
+    userId: row.user_id,
     club: row.club,
     season: row.season,
     kitType: row.kit_type,
@@ -182,10 +257,18 @@ function toParams(input: Partial<JerseyInput>): Params {
 const photosStmt = db.prepare('SELECT * FROM photos WHERE jersey_id = ? ORDER BY position, id');
 const photosFor = (jerseyId: number) => photosStmt.all(jerseyId) as unknown as PhotoRow[];
 
-export function listJerseys(): Jersey[] {
-  const rows = db
-    .prepare('SELECT * FROM jerseys ORDER BY created_at DESC, id DESC')
-    .all() as unknown as JerseyRow[];
+/** One user's jerseys, or with null the site owner's showcase (plus any not yet claimed). */
+export function listJerseys(userId: number | null): Jersey[] {
+  const owner = siteOwnerId();
+  const rows = (
+    userId != null
+      ? db.prepare('SELECT * FROM jerseys WHERE user_id = ? ORDER BY created_at DESC, id DESC').all(userId)
+      : db
+          .prepare(
+            'SELECT * FROM jerseys WHERE user_id IS NULL OR user_id = ? ORDER BY created_at DESC, id DESC',
+          )
+          .all(owner ?? -1)
+  ) as unknown as JerseyRow[];
   const allPhotos = db
     .prepare('SELECT * FROM photos ORDER BY position, id')
     .all() as unknown as PhotoRow[];
@@ -203,8 +286,8 @@ export function getJersey(id: number): Jersey | undefined {
   return row ? toJersey(row, photosFor(id)) : undefined;
 }
 
-export function createJersey(input: JerseyInput, isSample = false): Jersey {
-  const params: Params = { ...toParams(input), is_sample: isSample ? 1 : 0 };
+export function createJersey(input: JerseyInput, userId: number | null, isSample = false): Jersey {
+  const params: Params = { ...toParams(input), user_id: userId, is_sample: isSample ? 1 : 0 };
   const cols = Object.keys(params);
   const info = db
     .prepare(`INSERT INTO jerseys (${cols.join(', ')}) VALUES (${cols.map((c) => '@' + c).join(', ')})`)
@@ -258,10 +341,407 @@ export function makeCover(jerseyId: number, photoId: number): boolean {
   return true;
 }
 
-export function countJerseys(): number {
-  return (db.prepare('SELECT COUNT(*) AS n FROM jerseys').get() as { n: number }).n;
+export function isEmpty(): boolean {
+  const { n } = db
+    .prepare('SELECT (SELECT COUNT(*) FROM jerseys) + (SELECT COUNT(*) FROM users) AS n')
+    .get() as { n: number };
+  return n === 0;
 }
 
-export function deleteSamples(): number {
-  return Number(db.prepare('DELETE FROM jerseys WHERE is_sample = 1').run().changes);
+export function deleteSamples(userId: number): number {
+  return Number(
+    db.prepare('DELETE FROM jerseys WHERE is_sample = 1 AND user_id = ?').run(userId).changes,
+  );
+}
+
+/* ---------- Users ---------- */
+
+type UserRow = {
+  id: number;
+  name: string;
+  email: string;
+  password_hash: string;
+  role: string;
+  session_version: number;
+  avatar: string | null;
+  pending_email: string | null;
+  email_token_hash: string | null;
+  email_token_expires: number | null;
+  handle: string | null;
+  is_public: number;
+  bio: string | null;
+  created_at: string;
+};
+
+export type User = {
+  id: number;
+  name: string;
+  email: string;
+  role: 'owner' | 'member';
+  avatarUrl: string | null;
+  /** A new email waiting to be confirmed, if the confirmation link hasn't expired. */
+  pendingEmail: string | null;
+  /** Link name for the public page at /u/<handle>. */
+  handle: string | null;
+  isPublic: boolean;
+  bio: string | null;
+  createdAt: string;
+};
+
+const toUser = (r: UserRow): User => ({
+  id: r.id,
+  name: r.name,
+  email: r.email,
+  role: r.role === 'owner' ? 'owner' : 'member',
+  avatarUrl: r.avatar ? `/uploads/${r.avatar}` : null,
+  pendingEmail:
+    r.pending_email && (r.email_token_expires ?? 0) > Date.now() ? r.pending_email : null,
+  handle: r.handle,
+  isPublic: r.is_public === 1,
+  bio: r.bio,
+  createdAt: r.created_at,
+});
+
+/** Sets (or with null clears) the profile picture; returns the old file name to delete. */
+export function setAvatar(id: number, filename: string | null): string | null {
+  const old = db.prepare('SELECT avatar FROM users WHERE id = ?').get(id) as
+    | { avatar: string | null }
+    | undefined;
+  db.prepare('UPDATE users SET avatar = ? WHERE id = ?').run(filename, id);
+  return old?.avatar ?? null;
+}
+
+export function updateUserName(id: number, name: string): User | undefined {
+  db.prepare('UPDATE users SET name = ? WHERE id = ?').run(name, id);
+  return getUser(id);
+}
+
+export function siteOwnerId(): number | undefined {
+  const row = db.prepare("SELECT id FROM users WHERE role = 'owner' ORDER BY id LIMIT 1").get() as
+    | { id: number }
+    | undefined;
+  return row?.id;
+}
+
+export function getUser(id: number): User | undefined {
+  const row = db.prepare('SELECT * FROM users WHERE id = ?').get(id) as UserRow | undefined;
+  return row ? toUser(row) : undefined;
+}
+
+export function findUserByEmail(email: string): (User & { passwordHash: string }) | undefined {
+  const row = db.prepare('SELECT * FROM users WHERE email = ?').get(email) as UserRow | undefined;
+  return row ? { ...toUser(row), passwordHash: row.password_hash } : undefined;
+}
+
+/**
+ * Creates an account. The very first account becomes the site owner and takes over the
+ * jerseys that were there before accounts existed. Returns undefined if the email is taken.
+ */
+export function createUser(name: string, email: string, passwordHash: string): User | undefined {
+  if (findUserByEmail(email)) return undefined;
+  let id = 0;
+  transaction(() => {
+    const first = siteOwnerId() === undefined;
+    const info = db
+      .prepare('INSERT INTO users (name, email, password_hash, role) VALUES (?, ?, ?, ?)')
+      .run(name, email, passwordHash, first ? 'owner' : 'member');
+    id = Number(info.lastInsertRowid);
+    if (first) db.prepare('UPDATE jerseys SET user_id = ? WHERE user_id IS NULL').run(id);
+  });
+  return getUser(id);
+}
+
+/** The user for a session, if the account exists and the session predates no password reset. */
+export function getSessionUser(id: number, sessionVersion: number): User | undefined {
+  const row = db.prepare('SELECT * FROM users WHERE id = ?').get(id) as UserRow | undefined;
+  return row && row.session_version === sessionVersion ? toUser(row) : undefined;
+}
+
+export function sessionVersion(id: number): number {
+  const row = db.prepare('SELECT session_version FROM users WHERE id = ?').get(id) as
+    | { session_version: number }
+    | undefined;
+  return row?.session_version ?? 0;
+}
+
+/* ---------- Password resets ---------- */
+
+/** Stores a reset token (only its hash), replacing any earlier one for the same user. */
+export function saveResetToken(userId: number, tokenHash: string, expiresAt: number) {
+  transaction(() => {
+    db.prepare('DELETE FROM password_resets WHERE user_id = ? OR expires_at < ?').run(userId, Date.now());
+    db.prepare('INSERT INTO password_resets (user_id, token_hash, expires_at) VALUES (?, ?, ?)').run(
+      userId,
+      tokenHash,
+      expiresAt,
+    );
+  });
+}
+
+/** The user a reset token belongs to, if the token exists and hasn't expired. */
+export function userForResetToken(tokenHash: string): User | undefined {
+  const row = db
+    .prepare('SELECT user_id FROM password_resets WHERE token_hash = ? AND expires_at > ?')
+    .get(tokenHash, Date.now()) as { user_id: number } | undefined;
+  return row ? getUser(row.user_id) : undefined;
+}
+
+/** Sets a new password, uses up every reset link and ends all existing sessions. */
+export function setPassword(userId: number, passwordHash: string) {
+  transaction(() => {
+    db.prepare(
+      'UPDATE users SET password_hash = ?, session_version = session_version + 1 WHERE id = ?',
+    ).run(passwordHash, userId);
+    db.prepare('DELETE FROM password_resets WHERE user_id = ?').run(userId);
+  });
+}
+
+/**
+ * Deletes an account with its jerseys, photos and reset links. Returns the files (jersey
+ * photos and profile picture) that should now be removed from disk.
+ */
+export function deleteUser(id: number): string[] {
+  const files = (
+    db
+      .prepare(
+        'SELECT p.filename FROM photos p JOIN jerseys j ON j.id = p.jersey_id WHERE j.user_id = ?',
+      )
+      .all(id) as { filename: string }[]
+  ).map((r) => r.filename);
+  const avatar = db.prepare('SELECT avatar FROM users WHERE id = ?').get(id) as
+    | { avatar: string | null }
+    | undefined;
+  if (avatar?.avatar) files.push(avatar.avatar);
+  transaction(() => {
+    // Deleted explicitly, not left to ON DELETE CASCADE, in case an older database lacks it.
+    db.prepare('DELETE FROM jerseys WHERE user_id = ?').run(id);
+    db.prepare('DELETE FROM wishlist WHERE user_id = ?').run(id);
+    db.prepare('DELETE FROM password_resets WHERE user_id = ?').run(id);
+    db.prepare('DELETE FROM users WHERE id = ?').run(id);
+  });
+  return files;
+}
+
+/* ---------- Email changes ---------- */
+
+export function emailTaken(email: string, exceptUserId: number): boolean {
+  return !!db.prepare('SELECT 1 FROM users WHERE email = ? AND id != ?').get(email, exceptUserId);
+}
+
+/** Remembers the new email and a hash of its confirmation token (replacing any earlier one). */
+export function requestEmailChange(id: number, email: string, tokenHash: string, expires: number) {
+  db.prepare(
+    'UPDATE users SET pending_email = ?, email_token_hash = ?, email_token_expires = ? WHERE id = ?',
+  ).run(email, tokenHash, expires, id);
+}
+
+export function cancelEmailChange(id: number) {
+  db.prepare(
+    'UPDATE users SET pending_email = NULL, email_token_hash = NULL, email_token_expires = NULL WHERE id = ?',
+  ).run(id);
+}
+
+/**
+ * Applies the email change a token belongs to. Returns the updated user, "taken" if someone
+ * else has registered that email in the meantime, or undefined if the token is invalid.
+ */
+export function confirmEmailChange(tokenHash: string): User | 'taken' | undefined {
+  const row = db
+    .prepare('SELECT * FROM users WHERE email_token_hash = ? AND email_token_expires > ?')
+    .get(tokenHash, Date.now()) as UserRow | undefined;
+  if (!row?.pending_email) return undefined;
+  if (emailTaken(row.pending_email, row.id)) {
+    cancelEmailChange(row.id);
+    return 'taken';
+  }
+  db.prepare(
+    `UPDATE users SET email = pending_email, pending_email = NULL, email_token_hash = NULL,
+     email_token_expires = NULL WHERE id = ?`,
+  ).run(row.id);
+  // Reset links were sent to the old address, so they shouldn't work any more.
+  db.prepare('DELETE FROM password_resets WHERE user_id = ?').run(row.id);
+  return getUser(row.id);
+}
+
+/* ---------- Wishlist ---------- */
+
+type WishRow = {
+  id: number;
+  user_id: number;
+  club: string;
+  season: string | null;
+  kit_type: string;
+  player_name: string | null;
+  player_number: string | null;
+  version: string;
+  size: string | null;
+  priority: string;
+  budget: number | null;
+  link: string | null;
+  notes: string | null;
+  primary_color: string;
+  secondary_color: string;
+  created_at: string;
+  updated_at: string;
+};
+
+export type Wish = {
+  id: number;
+  club: string;
+  season: string | null;
+  kitType: string;
+  playerName: string | null;
+  playerNumber: string | null;
+  version: string;
+  size: string | null;
+  priority: string;
+  budget: number | null;
+  link: string | null;
+  notes: string | null;
+  primaryColor: string;
+  secondaryColor: string;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type WishInput = Omit<Wish, 'id' | 'createdAt' | 'updatedAt'>;
+
+const WISH_COLUMN: Record<keyof WishInput, keyof WishRow> = {
+  club: 'club',
+  season: 'season',
+  kitType: 'kit_type',
+  playerName: 'player_name',
+  playerNumber: 'player_number',
+  version: 'version',
+  size: 'size',
+  priority: 'priority',
+  budget: 'budget',
+  link: 'link',
+  notes: 'notes',
+  primaryColor: 'primary_color',
+  secondaryColor: 'secondary_color',
+};
+
+const toWish = (r: WishRow): Wish => ({
+  id: r.id,
+  club: r.club,
+  season: r.season,
+  kitType: r.kit_type,
+  playerName: r.player_name,
+  playerNumber: r.player_number,
+  version: r.version,
+  size: r.size,
+  priority: r.priority,
+  budget: r.budget,
+  link: r.link,
+  notes: r.notes,
+  primaryColor: r.primary_color,
+  secondaryColor: r.secondary_color,
+  createdAt: r.created_at,
+  updatedAt: r.updated_at,
+});
+
+function wishParams(input: Partial<WishInput>): Params {
+  const params: Params = {};
+  for (const [key, column] of Object.entries(WISH_COLUMN) as [keyof WishInput, string][]) {
+    if (key in input) params[column] = input[key] ?? null;
+  }
+  return params;
+}
+
+export function listWishes(userId: number): Wish[] {
+  return (
+    db
+      .prepare('SELECT * FROM wishlist WHERE user_id = ? ORDER BY created_at DESC, id DESC')
+      .all(userId) as unknown as WishRow[]
+  ).map(toWish);
+}
+
+/** A wish, only if it belongs to this user. */
+export function getWish(userId: number, id: number): Wish | undefined {
+  const row = db.prepare('SELECT * FROM wishlist WHERE id = ? AND user_id = ?').get(id, userId) as
+    | WishRow
+    | undefined;
+  return row ? toWish(row) : undefined;
+}
+
+export function createWish(userId: number, input: WishInput): Wish {
+  const params: Params = { ...wishParams(input), user_id: userId };
+  const cols = Object.keys(params);
+  const info = db
+    .prepare(`INSERT INTO wishlist (${cols.join(', ')}) VALUES (${cols.map((c) => '@' + c).join(', ')})`)
+    .run(params);
+  return getWish(userId, Number(info.lastInsertRowid))!;
+}
+
+export function updateWish(userId: number, id: number, input: Partial<WishInput>): Wish | undefined {
+  const params = wishParams(input);
+  const cols = Object.keys(params);
+  if (cols.length > 0) {
+    db.prepare(
+      `UPDATE wishlist SET ${cols.map((c) => `${c} = @${c}`).join(', ')}, updated_at = datetime('now')
+       WHERE id = @id AND user_id = @user_id`,
+    ).run({ ...params, id, user_id: userId });
+  }
+  return getWish(userId, id);
+}
+
+export function deleteWish(userId: number, id: number): boolean {
+  return Number(db.prepare('DELETE FROM wishlist WHERE id = ? AND user_id = ?').run(id, userId).changes) > 0;
+}
+
+/* ---------- Public collections ---------- */
+
+export function handleTaken(handle: string, exceptUserId: number): boolean {
+  return !!db.prepare('SELECT 1 FROM users WHERE handle = ? AND id != ?').get(handle, exceptUserId);
+}
+
+export function updatePublicProfile(
+  id: number,
+  p: { isPublic: boolean; handle: string | null; bio: string | null },
+): User | undefined {
+  db.prepare('UPDATE users SET is_public = ?, handle = ?, bio = ? WHERE id = ?').run(
+    p.isPublic ? 1 : 0,
+    p.handle,
+    p.bio,
+    id,
+  );
+  return getUser(id);
+}
+
+/** What anyone may see about a member who made their collection public. */
+export type PublicMember = {
+  name: string;
+  handle: string;
+  bio: string | null;
+  avatarUrl: string | null;
+  memberSince: string;
+  jerseyCount: number;
+};
+
+const toMember = (r: UserRow & { jersey_count: number }): PublicMember => ({
+  name: r.name,
+  handle: r.handle!,
+  bio: r.bio,
+  avatarUrl: r.avatar ? `/uploads/${r.avatar}` : null,
+  memberSince: r.created_at,
+  jerseyCount: r.jersey_count,
+});
+
+const MEMBER_SQL = `SELECT u.*, (SELECT COUNT(*) FROM jerseys j WHERE j.user_id = u.id) AS jersey_count
+  FROM users u WHERE u.is_public = 1 AND u.handle IS NOT NULL`;
+
+export function listPublicMembers(): PublicMember[] {
+  return (
+    db.prepare(`${MEMBER_SQL} ORDER BY jersey_count DESC, u.name`).all() as unknown as (UserRow & {
+      jersey_count: number;
+    })[]
+  ).map(toMember);
+}
+
+export function getPublicMember(handle: string): (PublicMember & { userId: number }) | undefined {
+  const row = db.prepare(`${MEMBER_SQL} AND u.handle = ?`).get(handle) as
+    | (UserRow & { jersey_count: number })
+    | undefined;
+  return row ? { ...toMember(row), userId: row.id } : undefined;
 }

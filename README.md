@@ -1,15 +1,26 @@
 # PG23 Jersey Collection
 
 A personal football jersey collection, built as an installable web app (PWA).
-Browse the gallery, search and filter, open any shirt for its full details, and log in
-as the owner to add, edit and photograph new jerseys. It runs on your own computer, and
-once installed it opens like a normal app and still works offline.
+Browse the gallery, search and filter, open any shirt for its full details, and create an
+account to build, edit and photograph your own collection. Keep a wishlist, see your
+collection's stats and club timelines, and share it on your own public page. It runs on
+your own computer, and once installed it opens like a normal app and still works offline.
 
-![Gallery](docs/gallery.png)
+![Home](docs/home.png)
 
-| Jersey details | On a phone-sized screen |
+![My collection](docs/gallery.png)
+
+| Jersey details | Stats (light theme) |
 | --- | --- |
-| ![Detail](docs/detail.png) | ![Mobile](docs/mobile.png) |
+| ![Detail](docs/detail.png) | ![Stats](docs/stats.png) |
+
+| Club timeline | Wishlist (light theme) |
+| --- | --- |
+| ![Timeline](docs/timeline.png) | ![Wishlist](docs/wishlist.png) |
+
+| Public collection page | On a phone-sized screen |
+| --- | --- |
+| ![Public page](docs/public.png) | ![Mobile](docs/mobile.png) |
 
 ## What you need
 
@@ -26,9 +37,8 @@ comes built into Node.js.
    ```bash
    npm install
    ```
-3. Set your owner password. Copy `server/.env.example` to `server/.env`, then open
-   `server/.env` and change `OWNER_PASSWORD` and `JWT_SECRET`.
-   (If you skip this, the password is `change-me`.)
+3. Copy `server/.env.example` to `server/.env` and set `JWT_SECRET` to any long random
+   text. (If you skip this, everyone is logged out whenever the server restarts.)
 4. Start the app:
    ```bash
    npm run dev
@@ -39,7 +49,8 @@ You can also press **Ctrl+Shift+B** (Cmd+Shift+B on Mac) to run `npm run dev` fr
 Stop the app with **Ctrl+C** in the terminal.
 
 The first time it starts, the app adds 6 **sample** jerseys so the gallery isn't empty.
-Log in as the owner and click **Remove samples** when you're ready to add your own.
+The first person to **Sign up** becomes the site owner and gets these jerseys; click
+**Remove samples** in **My collection** when you're ready to add your own.
 
 ## Install it as an app
 
@@ -58,26 +69,53 @@ The installed app needs `npm start` running to add or edit jerseys.
 
 ## Using it
 
-- **Owner login**: click **Owner** in the top bar and enter your password. Only the owner
-  sees Add, Edit, Delete and the price you paid. Visitors can only browse.
+- **Accounts**: click **Sign up** to create an account with your name, email and password,
+  and **Log in** to come back. Everyone gets their own **My collection**, which only they
+  can change. The first account is the site owner: their jerseys are the public
+  **PG23 Collection** shown on the home page. Only a jersey's owner sees the price paid.
+- **Forgot password?** on the login page sends a reset link that works once and expires in
+  1 hour. Until you add email settings to `server/.env` (see `server/.env.example`; Gmail
+  works with an App Password), the link is printed in the terminal where the app runs.
 - **Add a jersey**: only club and season are required. Add as many photos as you like; the
   first one is the cover (use the star on a photo to make it the cover).
 - **No photo yet?** The app draws the shirt in the colours you pick, with the player's name
   and number.
 - **Search** looks through club, player, number, season, league, competition, manufacturer,
-  sponsor and notes. **Filters** narrow by club, season, kit type, condition, version, signed
-  and favourites. Filters are kept in the address bar, so you can bookmark a view.
+  sponsor and notes (press **Esc** to clear it). **Filters** narrow by club, season, kit type,
+  condition, version, signed and favourites. Filters are kept in the address bar, so you can
+  bookmark a view.
+- **Already got it?** When you add a jersey or a wish, the app warns you if the same club,
+  season and kit is already in your collection or wishlist.
+- **Profile**: click your avatar to change your name, picture (drag to position it), email
+  or password, or to delete your account.
+- **Wishlist**: keep track of shirts you want, with a priority and budget. **Got it!** turns
+  a wish into a jersey in one step.
+- **Stats** shows totals, spending, your oldest and newest shirts, and charts by club,
+  decade, kit and version. **Club timelines** lay out each club's shirts season by season.
+- **Share your collection**: on your profile, switch on **Public collection** and choose a
+  link name. Your page at `/u/<link-name>` shows your shirts, but never prices, your email
+  or your wishlist. Every public collection is listed on the **Members** page.
+- **Import from a spreadsheet**: in **My collection**, click **Import** and choose a CSV file
+  (in Excel: **File → Save As → CSV**). Download the template to see the columns. Shirts
+  already in your collection are skipped.
+- **Light or dark**: the sun/moon button in the top bar switches the theme.
 
 ## Where your data lives
 
-Everything is stored on your computer in `server/data/`:
+Everything is stored on your computer, in `server/data/` unless you set `DATA_DIR` in
+`server/.env` to another folder. The server prints the folder it uses when it starts.
 
-- `server/data/jerseys.db`: the database (SQLite). The **SQLite Viewer** VS Code extension
-  can open it.
-- `server/data/uploads/`: your photos.
+- `jerseys.db`: the database (SQLite). The **SQLite Viewer** VS Code extension can open it.
+- `uploads/`: your photos and profile pictures.
 
-**Back up the `server/data` folder** to keep your collection safe. It is deliberately not
-committed to GitHub (see `.gitignore`), so your photos and prices stay private.
+**Keep the data folder out of OneDrive, Dropbox or similar.** Sync apps can copy the
+database while it's being written and damage it. A folder such as
+`C:/Users/<you>/JerseyCollectionData` is a good choice.
+
+**Back up from your profile**: **Download backup** saves a zip with your jerseys, photos,
+wishlist and profile picture. **Restore** adds a backup back into your account (anything
+already there is skipped). The data folder is deliberately not committed to GitHub (see
+`.gitignore`), so your photos and prices stay private.
 
 ## How it's built
 
@@ -88,17 +126,22 @@ committed to GitHub (see `.gitignore`), so your photos and prices stay private.
 | Back end | Node.js, Express 5, TypeScript (run with `tsx`) |
 | Database | SQLite, built into Node.js (`node:sqlite`) |
 | Photos | Uploaded with `multer`, stored as files |
-| Owner login | Password in `server/.env`, signed http-only cookie (JWT) |
+| Accounts | scrypt-hashed passwords, signed http-only cookie (JWT) |
+| Email | `nodemailer` (optional; links are printed in the terminal without it) |
+| Backups | Zip files made with `fflate` |
 
 ```
 client/                 React app (the part you see)
-  src/pages/            Gallery, jersey detail, add/edit form, login
-  src/components/       Cards, shirt illustration, layout, install button
+  src/pages/            Home, gallery, jersey detail and form, accounts, profile,
+                        wishlist, stats, timeline, import, members, public pages
+  src/components/       Cards, shirt illustration, layout, charts, avatar cropper
   src/lib/types.ts      Kit types, conditions, versions and sizes (edit these lists freely)
   public/               App icons
 server/                 API and database
   src/db.ts             Database tables and queries
-  src/routes.ts         API endpoints (/api/jerseys, /api/auth, photos)
+  src/routes.ts         API endpoints (jerseys, accounts, wishlist, backup, members)
+  src/backup.ts         Backup, restore and spreadsheet import
+  src/mail.ts           Password-reset and email-change messages
   src/seed.ts           The sample jerseys
   .env.example          Settings template
 ```
@@ -134,4 +177,5 @@ and second colour, date acquired, price paid (owner only), story & notes, and ph
 - To look at the collection from a phone on the same Wi-Fi, run `npm start` and open
   `http://<your-computer's-IP>:3000` on the phone. It works as a website there; installing
   on a phone needs HTTPS, which a local setup doesn't have.
-- If you forget your password, change `OWNER_PASSWORD` in `server/.env` and restart.
+- Forgot your password? Use **Forgot password?** on the login page. Without email settings,
+  the reset link appears in the terminal where the app runs.

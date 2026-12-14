@@ -39,3 +39,108 @@ export const jerseySchema = z.object({
 });
 
 export const jerseyPatchSchema = jerseySchema.partial();
+
+export const PRIORITIES = ['Must have', 'Want', 'Nice to have'] as const;
+
+export const wishSchema = z.object({
+  club: z.string().trim().min(1, 'Club is required').max(80),
+  season: text(20),
+  kitType: z.string().trim().min(1).max(40),
+  playerName: text(80),
+  playerNumber: text(4),
+  version: z.string().trim().min(1).max(40),
+  size: text(10),
+  priority: z.enum(PRIORITIES),
+  budget: z.number().min(0).max(1_000_000).nullable().optional(),
+  link: z
+    .string()
+    .trim()
+    .max(500)
+    .transform((v) => (v === '' ? null : v))
+    .nullable()
+    .optional()
+    .refine((v) => v == null || /^https?:\/\/\S+$/i.test(v), 'Shop link must start with http:// or https://'),
+  notes: text(2000),
+  primaryColor: color,
+  secondaryColor: color,
+});
+
+export const wishPatchSchema = wishSchema.partial();
+
+const email = z
+  .string()
+  .trim()
+  .toLowerCase()
+  .pipe(z.email('Enter a valid email address.').max(120));
+
+const newPassword = z
+  .string()
+  .min(8, 'Use at least 8 characters.')
+  .max(200)
+  .regex(/[A-Za-z]/, 'Include at least one letter.')
+  .regex(/[0-9]/, 'Include at least one number.');
+
+const name = z.string().trim().min(1, 'Enter your name.').max(60, 'Keep your name under 60 characters.');
+
+export const profileSchema = z.object({ name });
+
+export const registerSchema = z.object({
+  name,
+  email,
+  password: newPassword,
+});
+
+export const loginSchema = z.object({
+  email,
+  password: z.string().min(1, 'Enter your password.').max(200),
+});
+
+export const changePasswordSchema = z
+  .object({
+    currentPassword: z.string().min(1, 'Enter your current password.').max(200),
+    newPassword,
+  })
+  .refine((d) => d.currentPassword !== d.newPassword, {
+    message: 'Choose a password that’s different from your current one.',
+    path: ['newPassword'],
+  });
+
+export const deleteAccountSchema = z.object({
+  password: z.string().min(1, 'Enter your password to confirm.').max(200),
+});
+
+export const changeEmailSchema = z.object({
+  newEmail: email,
+  password: z.string().min(1, 'Enter your password to confirm.').max(200),
+});
+
+export const tokenSchema = z.object({
+  token: z.string().regex(/^[0-9a-f]{64}$/, 'This link is not valid.'),
+});
+
+export const publicProfileSchema = z
+  .object({
+    isPublic: z.boolean(),
+    handle: z
+      .string()
+      .trim()
+      .toLowerCase()
+      .transform((v) => (v === '' ? null : v))
+      .nullable()
+      .refine(
+        (v) => v == null || /^[a-z0-9](?:[a-z0-9_-]{1,28}[a-z0-9])$/.test(v),
+        'Use 3–30 letters, numbers, - or _, starting and ending with a letter or number.',
+      ),
+    bio: text(160),
+  })
+  .refine((p) => !p.isPublic || p.handle, {
+    message: 'Choose a link name to share your collection.',
+    path: ['handle'],
+  });
+
+export const forgotSchema = z.object({ email });
+
+export const resetSchema = z.object({
+  token: z.string().regex(/^[0-9a-f]{64}$/, 'This reset link is not valid.'),
+  password: newPassword,
+});

@@ -1,11 +1,21 @@
-import { Search, SlidersHorizontal, Star, PenLine, X, Trash2 } from 'lucide-react';
+import {
+  ChartColumn,
+  FileSpreadsheet,
+  GitCommitHorizontal,
+  PenLine,
+  Search,
+  SlidersHorizontal,
+  Star,
+  Trash2,
+  X,
+} from 'lucide-react';
 import { useMemo, useState } from 'react';
-import { Link, useSearchParams } from 'react-router';
+import { Link, Navigate, useLocation, useSearchParams } from 'react-router';
 import { JerseyCard } from '../components/JerseyCard';
 import { EmptyState, ErrorState, LoadingGrid } from '../components/States';
-import { api } from '../lib/api';
+import { api, type JerseyScope } from '../lib/api';
 import { useAuth } from '../lib/auth';
-import { seasonYear } from '../lib/format';
+import { collectionStats, seasonYear } from '../lib/format';
 import { useJerseys } from '../lib/useJerseys';
 import { CONDITIONS, KIT_TYPES, VERSIONS, type Jersey } from '../lib/types';
 
@@ -38,9 +48,11 @@ function Stat({ value, label }: { value: number | string; label: string }) {
   );
 }
 
-export function GalleryPage() {
-  const { jerseys, loading, error, reload } = useJerseys();
-  const { owner } = useAuth();
+export function GalleryPage({ scope }: { scope: JerseyScope }) {
+  const { user, ready } = useAuth();
+  const location = useLocation();
+  const mine = scope === 'mine';
+  const { jerseys, loading, error, reload } = useJerseys(mine && ready && !user ? 'showcase' : scope);
   const [params, setParams] = useSearchParams();
   const [showFilters, setShowFilters] = useState(() => FILTER_KEYS.some((k) => params.has(k)));
 
@@ -109,31 +121,45 @@ export function GalleryPage() {
   const activeFilters = FILTER_KEYS.filter((k) => params.get(k)).length + +onlySigned + +onlyFav;
   const hasSamples = jerseys.some((j) => j.isSample);
 
-  const stats = {
-    total: jerseys.length,
-    clubs: new Set(jerseys.map((j) => j.club)).size,
-    signed: jerseys.filter((j) => j.signed).length,
-    span: (() => {
-      const years = jerseys.map((j) => seasonYear(j.season)).filter(Boolean);
-      if (!years.length) return '—';
-      const [from, to] = [Math.min(...years), Math.max(...years)];
-      return from === to ? String(from) : `${from}–${to}`;
-    })(),
-  };
+  const stats = collectionStats(jerseys);
+
+  // "My collection" needs an account; send visitors to log in and come back here.
+  if (mine && ready && !user) {
+    return <Navigate to={`/login?next=${encodeURIComponent(location.pathname + location.search)}`} replace />;
+  }
 
   return (
     <div className="space-y-8">
       <section className="grid items-end gap-6 lg:grid-cols-[1fr_auto]">
         <div>
           <p className="text-xs font-semibold uppercase tracking-[0.25em] text-pitch-400">
-            Personal archive
+            {mine ? `${user?.name ?? 'Your'}’s kit room` : 'Personal archive'}
           </p>
           <h1 className="display mt-2 text-5xl leading-[0.95] sm:text-6xl">
-            The Collection
+            {mine ? 'My Collection' : 'The PG23 Collection'}
           </h1>
           <p className="mt-3 max-w-xl text-ink-300">
-            Every shirt, every season. A catalogue of football jerseys, kept and curated.
+            {mine
+              ? 'Your shirts, your story. Add, photograph and organise every jersey you own.'
+              : 'Every shirt, every season. A catalogue of football jerseys, kept and curated.'}
           </p>
+          {(jerseys.length > 0 || mine) && (
+            <div className="mt-4 flex flex-wrap gap-2">
+              <Link to="/timeline" className="btn-ghost !py-2">
+                <GitCommitHorizontal size={16} /> Club timelines
+              </Link>
+              {mine && (
+                <>
+                  <Link to="/stats" className="btn-ghost !py-2">
+                    <ChartColumn size={16} /> Stats
+                  </Link>
+                  <Link to="/import" className="btn-ghost !py-2">
+                    <FileSpreadsheet size={16} /> Import
+                  </Link>
+                </>
+              )}
+            </div>
+          )}
         </div>
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
           <Stat value={stats.total} label="Jerseys" />
@@ -143,7 +169,7 @@ export function GalleryPage() {
         </div>
       </section>
 
-      {owner && hasSamples && (
+      {mine && hasSamples && (
         <div className="card flex flex-col items-start justify-between gap-3 border-gold-400/20 p-4 sm:flex-row sm:items-center">
           <p className="text-sm text-ink-300">
             The jerseys marked <span className="chip">Sample</span> are examples. Remove them once you
@@ -173,6 +199,7 @@ export function GalleryPage() {
               type="search"
               value={q}
               onChange={(e) => set('q', e.target.value)}
+              onKeyDown={(e) => e.key === 'Escape' && set('q', null)}
               placeholder="Search club, player, season, sponsor…"
               className="field !py-3 !pl-10"
               aria-label="Search jerseys"
@@ -199,7 +226,7 @@ export function GalleryPage() {
               <SlidersHorizontal size={16} />
               Filters
               {activeFilters > 0 && (
-                <span className="rounded-full bg-pitch-500 px-1.5 text-xs text-ink-950">
+                <span className="rounded-full bg-pitch-500 px-1.5 text-xs text-on-accent">
                   {activeFilters}
                 </span>
               )}
@@ -277,18 +304,22 @@ export function GalleryPage() {
         />
       ) : jerseys.length === 0 ? (
         <EmptyState
-          title="No jerseys yet"
-          text="Your collection is empty. Add your first shirt to get started."
+          title={mine ? 'Your kit room is empty' : 'No jerseys yet'}
+          text={
+            mine
+              ? 'Add your first shirt to get your collection started.'
+              : 'The first shirts are on their way.'
+          }
           action={
-            owner ? (
+            mine ? (
               <Link to="/jerseys/new" className="btn-primary">
                 Add your first jersey
               </Link>
-            ) : (
-              <Link to="/login" className="btn-ghost">
-                Owner login
+            ) : !user ? (
+              <Link to="/register" className="btn-primary">
+                Start your own collection
               </Link>
-            )
+            ) : undefined
           }
         />
       ) : filtered.length === 0 ? (

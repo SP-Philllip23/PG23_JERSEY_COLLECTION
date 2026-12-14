@@ -8,7 +8,7 @@ export function NotFoundPage() {
       text="That page doesn’t exist."
       action={
         <Link to="/" className="btn-ghost">
-          Back to collection
+          Back to home
         </Link>
       }
     />
