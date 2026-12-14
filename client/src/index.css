@@ -1,0 +1,93 @@
+@import 'tailwindcss';
+
+@theme {
+  --font-sans: 'Inter Variable', 'Inter', 'Segoe UI', system-ui, -apple-system, Roboto, sans-serif;
+  --font-display: 'Barlow Condensed', 'Oswald', 'Arial Narrow', 'Segoe UI', system-ui, sans-serif;
+
+  --color-ink-950: #07090e;
+  --color-ink-900: #0b0f17;
+  --color-ink-850: #0f1420;
+  --color-ink-800: #141a28;
+  --color-ink-700: #1d2536;
+  --color-ink-600: #2a3348;
+  --color-ink-400: #7d879c;
+  --color-ink-300: #a3acbf;
+  --color-ink-100: #e7ebf3;
+
+  --color-pitch-300: #6ef0a8;
+  --color-pitch-400: #34d987;
+  --color-pitch-500: #16b86a;
+  --color-pitch-600: #0f9455;
+
+  --color-gold-400: #f5c451;
+}
+
+@layer base {
+  html {
+    color-scheme: dark;
+    -webkit-tap-highlight-color: transparent;
+  }
+  body {
+    @apply bg-ink-900 font-sans text-ink-100 antialiased;
+    background-image:
+      radial-gradient(1200px 600px at 85% -10%, rgb(22 184 106 / 0.10), transparent 60%),
+      radial-gradient(900px 500px at -10% 10%, rgb(56 99 235 / 0.08), transparent 60%);
+    background-attachment: fixed;
+    min-height: 100dvh;
+  }
+  :focus-visible {
+    @apply outline-2 outline-offset-2 outline-pitch-400;
+  }
+}
+
+@utility card {
+  @apply rounded-2xl border border-white/[0.07] bg-ink-850/80 shadow-[0_1px_0_0_rgb(255_255_255/0.04)_inset] backdrop-blur;
+}
+@utility btn {
+  @apply inline-flex items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold transition
+    disabled:cursor-not-allowed disabled:opacity-50;
+}
+@utility btn-primary {
+  @apply btn bg-pitch-500 text-ink-950 hover:bg-pitch-400 active:bg-pitch-600;
+}
+@utility btn-ghost {
+  @apply btn border border-white/10 bg-white/[0.03] text-ink-100 hover:bg-white/[0.08];
+}
+@utility btn-danger {
+  @apply btn border border-red-500/30 bg-red-500/10 text-red-300 hover:bg-red-500/20;
+}
+@utility field {
+  @apply w-full rounded-xl border border-white/10 bg-ink-950/60 px-3.5 py-2.5 text-sm text-ink-100
+    placeholder:text-ink-400 transition focus:border-pitch-500/70 focus:outline-none focus:ring-2 focus:ring-pitch-500/25;
+}
+@utility label {
+  @apply mb-1.5 block text-xs font-semibold uppercase tracking-wider text-ink-400;
+}
+@utility chip {
+  @apply inline-flex items-center gap-1 rounded-full border border-white/10 bg-white/[0.04] px-2.5 py-1 text-xs font-medium text-ink-300;
+}
+@utility display {
+  @apply font-display font-bold uppercase tracking-wide;
+}
+
+select.field {
+  appearance: none;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' fill='none' stroke='%237d879c' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m4 6 4 4 4-4'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 0.75rem center;
+  padding-right: 2.25rem;
+}
+
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+.animate-rise {
+  animation: rise 0.35s ease-out both;
+}
