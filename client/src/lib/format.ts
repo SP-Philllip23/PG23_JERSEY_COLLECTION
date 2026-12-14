@@ -43,5 +43,24 @@ export function collectionStats(jerseys: Jersey[]) {
 /** "Cristiano Ronaldo" → "CR", "Ronaldo" → "R". */
 export function initials(name: string) {
   const parts = name.trim().split(/\s+/);
-  return ((parts[0]?.[0] ?? '') + (parts.length > 1 ? parts[parts.length - 1][0] : '')).toUpperCase();
+  return (
+    (parts[0]?.[0] ?? '') + (parts.length > 1 ? parts[parts.length - 1][0] : '')
+  ).toUpperCase();
+}
+
+type ShirtKey = { club: string; season: string | null; kitType: string };
+
+/** Club, season and kit compared loosely: "Man Utd 2007/08" and "man utd 2007 / 08" match. */
+const shirtKey = (s: ShirtKey) =>
+  [s.club, s.season ?? '', s.kitType].map((v) => v.toLowerCase().replace(/\s+/g, '')).join('|');
+
+/** Items in `list` that look like the same shirt as `shirt` (needs a club and a season). */
+export function findSameShirt<T extends ShirtKey & { id: number }>(
+  shirt: ShirtKey,
+  list: T[],
+  exceptId?: number | null,
+): T[] {
+  if (!shirt.club.trim() || !shirt.season?.trim()) return [];
+  const key = shirtKey(shirt);
+  return list.filter((item) => item.id !== exceptId && shirtKey(item) === key);
 }

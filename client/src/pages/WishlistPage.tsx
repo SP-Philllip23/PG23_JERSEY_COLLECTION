@@ -11,19 +11,22 @@ import {
   X,
 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react';
-import { Navigate, useNavigate } from 'react-router';
+import { Link, Navigate, useNavigate } from 'react-router';
 import { FormError } from '../components/AuthShell';
+import { DuplicateWarning } from '../components/DuplicateWarning';
 import { JerseyArt } from '../components/JerseyArt';
 import { Modal } from '../components/Modal';
 import { EmptyState, ErrorState } from '../components/States';
 import { api } from '../lib/api';
 import { useAuth } from '../lib/auth';
-import { formatMoney } from '../lib/format';
+import { findSameShirt, formatMoney } from '../lib/format';
+import { useJerseys } from '../lib/useJerseys';
 import {
   KIT_TYPES,
   PRIORITIES,
   SIZES,
   VERSIONS,
+  type Jersey,
   type Priority,
   type Wish,
   type WishInput,
@@ -94,6 +97,7 @@ function Wishlist() {
   const [filter, setFilter] = useState<Priority | null>(null);
   const [sort, setSort] = useState<SortKey>('priority');
   const [query, setQuery] = useState('');
+  const { jerseys: owned } = useJerseys('mine');
   // null = closed, 'new' = adding, a wish = editing it
   const [editing, setEditing] = useState<Wish | 'new' | null>(null);
 
@@ -313,6 +317,8 @@ function Wishlist() {
       {editing && (
         <WishDialog
           wish={editing === 'new' ? null : editing}
+          wishes={list}
+          owned={owned}
           onClose={() => setEditing(null)}
           onSaved={(saved) => {
             setWishes((ws) => [saved, ...(ws ?? []).filter((x) => x.id !== saved.id)]);
@@ -437,10 +443,15 @@ function WishCard({
 
 function WishDialog({
   wish,
+  wishes,
+  owned,
   onClose,
   onSaved,
 }: {
   wish: Wish | null;
+  /** The rest of the wishlist and the collection, to warn about duplicates. */
+  wishes: Wish[];
+  owned: Jersey[];
   onClose: () => void;
   onSaved: (w: Wish) => void;
 }) {
@@ -467,6 +478,9 @@ function WishDialog({
     value: (form[key] as string | null) ?? '',
     onChange: (e: { target: { value: string } }) => set(key, e.target.value as never),
   });
+
+  const alreadyWished = findSameShirt(form, wishes, wish?.id);
+  const alreadyOwned = findSameShirt(form, owned);
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
@@ -500,6 +514,25 @@ function WishDialog({
     >
       <form onSubmit={submit} className="space-y-5" noValidate>
         <FormError message={error} />
+        {alreadyOwned.length > 0 && (
+          <DuplicateWarning>
+            You already own this shirt:{' '}
+            <Link
+              to={`/jerseys/${alreadyOwned[0].id}`}
+              target="_blank"
+              className="font-semibold underline"
+            >
+              {alreadyOwned[0].club} {alreadyOwned[0].season} {alreadyOwned[0].kitType}
+            </Link>
+            . Add it anyway if you want another one.
+          </DuplicateWarning>
+        )}
+        {alreadyWished.length > 0 && (
+          <DuplicateWarning>
+            This shirt is already on your wishlist
+            {alreadyWished[0].priority ? ` (${alreadyWished[0].priority})` : ''}.
+          </DuplicateWarning>
+        )}
         <div className="grid gap-5 sm:grid-cols-[auto_1fr]">
           <div className="flex flex-col items-center gap-3 rounded-2xl bg-ink-950/50 p-4">
             <JerseyArt

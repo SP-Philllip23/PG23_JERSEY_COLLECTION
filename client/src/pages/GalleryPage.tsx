@@ -172,6 +172,7 @@ export function GalleryPage({ scope }: { scope: JerseyScope }) {
               type="search"
               value={q}
               onChange={(e) => set('q', e.target.value)}
+              onKeyDown={(e) => e.key === 'Escape' && set('q', null)}
               placeholder="Search club, player, season, sponsor…"
               className="field !py-3 !pl-10"
               aria-label="Search jerseys"

@@ -1,10 +1,12 @@
 import { ArrowLeft, ImagePlus, Star, Trash2, X } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
-import { Navigate, useNavigate, useParams, useSearchParams } from 'react-router';
+import { Link, Navigate, useNavigate, useParams, useSearchParams } from 'react-router';
+import { DuplicateWarning } from '../components/DuplicateWarning';
 import { JerseyArt } from '../components/JerseyArt';
 import { ErrorState } from '../components/States';
 import { api } from '../lib/api';
 import { useAuth } from '../lib/auth';
+import { findSameShirt } from '../lib/format';
 import { useJerseys } from '../lib/useJerseys';
 import {
   CONDITIONS,
@@ -142,6 +144,8 @@ export function JerseyFormPage() {
     return <ErrorState message="You can only edit jerseys in your own collection." />;
   }
 
+  const duplicates = findSameShirt(form, jerseys, editingId);
+
   const set = <K extends keyof JerseyInput>(key: K, value: JerseyInput[K]) =>
     setForm((f) => ({ ...f, [key]: value }));
   const text = (key: keyof JerseyInput) => ({
@@ -203,12 +207,35 @@ export function JerseyFormPage() {
         </div>
       </div>
 
+      {duplicates.length > 0 && (
+        <DuplicateWarning>
+          You already have{' '}
+          {duplicates.map((d, i) => (
+            <span key={d.id}>
+              {i > 0 && ', '}
+              <Link to={`/jerseys/${d.id}`} target="_blank" className="font-semibold underline">
+                {d.club} {d.season} {d.kitType}
+                {d.playerName ? ` (${d.playerName})` : ''}
+              </Link>
+            </span>
+          ))}{' '}
+          in your collection. You can still save this one if it’s a second copy or a different
+          version.
+        </DuplicateWarning>
+      )}
+
       <Section title="The shirt">
         <Field label="Club or team *">
           <input className="field" list="clubs" required maxLength={80} {...text('club')} />
         </Field>
         <Field label="Season *" hint="For example 2024/25, or 2022 for a tournament shirt">
-          <input className="field" required maxLength={20} placeholder="2024/25" {...text('season')} />
+          <input
+            className="field"
+            required
+            maxLength={20}
+            placeholder="2024/25"
+            {...text('season')}
+          />
         </Field>
         <Field label="Kit type">
           <select className="field" {...text('kitType')}>
@@ -291,7 +318,9 @@ export function JerseyFormPage() {
             step="0.01"
             className="field"
             value={form.pricePaid ?? ''}
-            onChange={(e) => set('pricePaid', e.target.value === '' ? null : Number(e.target.value))}
+            onChange={(e) =>
+              set('pricePaid', e.target.value === '' ? null : Number(e.target.value))
+            }
           />
         </Field>
         <div className="flex items-end gap-6 pb-2">
@@ -357,7 +386,10 @@ export function JerseyFormPage() {
             </div>
           ))}
           {previews.map((url, i) => (
-            <div key={url} className="relative aspect-[4/5] overflow-hidden rounded-xl ring-2 ring-pitch-500/50">
+            <div
+              key={url}
+              className="relative aspect-[4/5] overflow-hidden rounded-xl ring-2 ring-pitch-500/50"
+            >
               <img src={url} alt="" className="h-full w-full object-cover" />
               <span className="chip absolute left-2 top-2 bg-ink-950/80">New</span>
               <button
@@ -393,11 +425,25 @@ export function JerseyFormPage() {
         />
       </fieldset>
 
-      <datalist id="clubs">{suggestions.clubs.map((v) => <option key={v} value={v} />)}</datalist>
-      <datalist id="leagues">{suggestions.leagues.map((v) => <option key={v} value={v} />)}</datalist>
-      <datalist id="brands">{suggestions.brands.map((v) => <option key={v} value={v} />)}</datalist>
+      <datalist id="clubs">
+        {suggestions.clubs.map((v) => (
+          <option key={v} value={v} />
+        ))}
+      </datalist>
+      <datalist id="leagues">
+        {suggestions.leagues.map((v) => (
+          <option key={v} value={v} />
+        ))}
+      </datalist>
+      <datalist id="brands">
+        {suggestions.brands.map((v) => (
+          <option key={v} value={v} />
+        ))}
+      </datalist>
       <datalist id="competitions">
-        {suggestions.competitions.map((v) => <option key={v} value={v} />)}
+        {suggestions.competitions.map((v) => (
+          <option key={v} value={v} />
+        ))}
       </datalist>
 
       {error && <p className="rounded-xl bg-red-500/10 p-3 text-sm text-red-300">{error}</p>}
