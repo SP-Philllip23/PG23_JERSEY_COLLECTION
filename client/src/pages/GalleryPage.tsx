@@ -9,6 +9,7 @@ import {
   Star,
   Target,
   Trash2,
+  UsersRound,
   X,
 } from 'lucide-react';
 import { useMemo, useState } from 'react';
@@ -151,6 +152,9 @@ export function GalleryPage({ scope }: { scope: JerseyScope }) {
             <div className="mt-4 flex flex-wrap gap-2">
               <Link to="/timeline" className="btn-ghost !py-2">
                 <GitCommitHorizontal size={16} /> Club timelines
+              </Link>
+              <Link to="/players" className="btn-ghost !py-2">
+                <UsersRound size={16} /> Players
               </Link>
               {mine && (
                 <>

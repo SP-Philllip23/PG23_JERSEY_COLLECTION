@@ -10,6 +10,8 @@ import { GalleryPage } from './pages/GalleryPage';
 import { HomePage } from './pages/HomePage';
 import { PrintJerseyPage } from './pages/PrintJerseyPage';
 import { GoalsPage } from './pages/GoalsPage';
+import { PlayerPage } from './pages/PlayerPage';
+import { PlayersPage } from './pages/PlayersPage';
 import { MembersPage } from './pages/MembersPage';
 import { PublicProfilePage } from './pages/PublicProfilePage';
 import { ImportPage } from './pages/ImportPage';
@@ -49,6 +51,8 @@ const router = createBrowserRouter([
       { path: '/import', element: <ImportPage /> },
       { path: '/members', element: <MembersPage /> },
       { path: '/goals', element: <GoalsPage /> },
+      { path: '/players', element: <PlayersPage /> },
+      { path: '/players/:name', element: <PlayerPage /> },
       { path: '/u/:handle', element: <PublicProfilePage /> },
       { path: '/forgot-password', element: <ForgotPasswordPage /> },
       { path: '/reset-password', element: <ResetPasswordPage /> },

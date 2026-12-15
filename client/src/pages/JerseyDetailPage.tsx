@@ -1,13 +1,15 @@
-import { ArrowLeft, ChevronLeft, ChevronRight, Pencil, PenLine, Printer, Star, Trash2 } from 'lucide-react';
+import { ArrowLeft, ChevronLeft, ChevronRight, Expand, Pencil, PenLine, Printer, Star, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { JerseyImage } from '../components/JerseyImage';
 import { LikeButton } from '../components/LikeButton';
 import { MatchdayMemories } from '../components/MatchdayMemories';
+import { PhotoViewer } from '../components/PhotoViewer';
 import { ErrorState } from '../components/States';
 import { api } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import { formatDate, formatMoney } from '../lib/format';
+import { playerPath } from '../lib/players';
 import { useJersey } from '../lib/useJerseys';
 
 function Row({ label, value }: { label: string; value: string | null | undefined }) {
@@ -27,6 +29,7 @@ export function JerseyDetailPage() {
   const navigate = useNavigate();
   const [photoIndex, setPhotoIndex] = useState(0);
   const [busy, setBusy] = useState(false);
+  const [viewing, setViewing] = useState(false);
 
   if (loading && !jersey) {
     return <div className="card mx-auto aspect-[16/9] max-w-5xl animate-pulse" />;
@@ -80,11 +83,21 @@ export function JerseyDetailPage() {
         <div className="space-y-3">
           <div className="card relative aspect-[4/5] overflow-hidden">
             {current ? (
-              <img
-                src={current.url}
-                alt={`${jersey.club} ${jersey.season} ${jersey.kitType}`}
-                className="h-full w-full object-contain bg-ink-950/60"
-              />
+              <button
+                type="button"
+                onClick={() => setViewing(true)}
+                className="group block h-full w-full cursor-zoom-in"
+                aria-label="Open photo full screen"
+              >
+                <img
+                  src={current.url}
+                  alt={`${jersey.club} ${jersey.season} ${jersey.kitType}`}
+                  className="h-full w-full object-contain bg-ink-950/60"
+                />
+                <span className="absolute bottom-3 right-3 inline-flex items-center gap-1.5 rounded-full bg-ink-950/70 px-3 py-1.5 text-xs font-semibold backdrop-blur transition group-hover:bg-ink-950">
+                  <Expand size={14} /> Zoom
+                </span>
+              </button>
             ) : (
               <JerseyImage jersey={jersey} />
             )}
@@ -140,7 +153,15 @@ export function JerseyDetailPage() {
           <p className="display mt-1 text-2xl text-pitch-400">{jersey.season}</p>
           {(jersey.playerName || jersey.playerNumber) && (
             <p className="mt-3 text-lg text-ink-300">
-              {jersey.playerName}
+              {jersey.playerName && (
+                <Link
+                  to={playerPath(jersey.playerName)}
+                  className="underline decoration-fg/20 underline-offset-4 hover:text-pitch-400 hover:decoration-pitch-400"
+                  title={`All ${jersey.playerName} shirts`}
+                >
+                  {jersey.playerName}
+                </Link>
+              )}
               {jersey.playerNumber && (
                 <span className="ml-2 font-display text-2xl font-bold text-ink-100">
                   #{jersey.playerNumber}
@@ -211,6 +232,16 @@ export function JerseyDetailPage() {
           <MatchdayMemories key={jersey.id} jersey={jersey} mine={mine} />
         </div>
       </div>
+
+      {viewing && current && (
+        <PhotoViewer
+          photos={photos}
+          index={Math.min(photoIndex, photos.length - 1)}
+          alt={`${jersey.club} ${jersey.season} ${jersey.kitType}`}
+          onIndex={setPhotoIndex}
+          onClose={() => setViewing(false)}
+        />
+      )}
     </div>
   );
 }

@@ -7,6 +7,7 @@ import { goalProgress, seasonLabel } from '../src/lib/goals';
 import { fitWithin, isHeicFile, isHeicHeader } from '../src/lib/image';
 import { pickKitColors, TOP_LEAGUES } from '../src/lib/kitColors';
 import { matchResult, memorySummary } from '../src/lib/memories';
+import { groupPlayers, playerKey, playerPath } from '../src/lib/players';
 import { jerseysToRows, mapHeaders, rowsToJerseys, TEMPLATE } from '../src/lib/importRows';
 import { collectionInsights } from '../src/lib/stats';
 import type { GoalInput, Jersey, JerseyInput, Memory, Wish } from '../src/lib/types';
@@ -223,6 +224,45 @@ describe('shirt colours from a photo', () => {
       TOP_LEAGUES.map((l) => l.name),
       ['Premier League', 'La Liga', 'Serie A', 'Bundesliga', 'Ligue 1', 'Liga Portugal'],
     );
+  });
+});
+
+describe('players', () => {
+  test('groups shirts by player, ignoring case and spaces, in season order', () => {
+    const shirts = [
+      jersey({ club: 'Real Madrid', season: '2013/14', playerName: 'Ronaldo', playerNumber: '7', signed: false }),
+      jersey({ club: 'Sporting CP', season: '2002/03', playerName: 'ronaldo ', playerNumber: '28', signed: false }),
+      jersey({ club: 'Manchester United', season: '2007/08', playerName: 'Ronaldo', playerNumber: '7' }),
+      jersey({ club: 'Portugal', season: '2016', playerName: 'Ronaldo', playerNumber: '7', signed: false }),
+      jersey({ club: 'Barcelona', season: '2010/11', playerName: 'Messi', playerNumber: '10' }),
+      jersey({ club: 'Arsenal', season: '2003/04', playerName: null, playerNumber: null }),
+    ];
+    const [ronaldo, messi, ...rest] = groupPlayers(shirts);
+    assert.equal(rest.length, 0, 'shirts without a name are left out');
+    assert.equal(ronaldo.name, 'Ronaldo', 'the most common spelling is used');
+    assert.deepEqual(ronaldo.clubs, ['Sporting CP', 'Manchester United', 'Real Madrid', 'Portugal']);
+    assert.deepEqual(ronaldo.path, ['Sporting CP', 'Manchester United', 'Real Madrid', 'Portugal']);
+    assert.deepEqual(ronaldo.numbers, ['28', '7']);
+    assert.equal(ronaldo.firstYear, 2002);
+    assert.equal(ronaldo.lastYear, 2016);
+    assert.equal(ronaldo.signed, 1);
+    assert.equal(messi.jerseys.length, 1);
+  });
+
+  test('the career path counts a return to a club', () => {
+    const [p] = groupPlayers([
+      jersey({ club: 'Manchester United', season: '2021/22', playerName: 'Ronaldo' }),
+      jersey({ club: 'Real Madrid', season: '2013/14', playerName: 'Ronaldo' }),
+      jersey({ club: 'Manchester United', season: '2007/08', playerName: 'Ronaldo' }),
+      jersey({ club: 'Manchester United', season: '2008/09', playerName: 'Ronaldo' }),
+    ]);
+    assert.deepEqual(p.path, ['Manchester United', 'Real Madrid', 'Manchester United']);
+    assert.deepEqual(p.clubs, ['Manchester United', 'Real Madrid']);
+  });
+
+  test('names make safe links and match however they are typed', () => {
+    assert.equal(playerPath(' Son Heung-min '), '/players/Son%20Heung-min');
+    assert.equal(playerKey('  Cristiano   RONALDO '), 'cristiano ronaldo');
   });
 });
 
