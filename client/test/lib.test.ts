@@ -137,6 +137,29 @@ describe('stats', () => {
     assert.equal(s.spent, 220);
     assert.equal(s.mostValuable?.estimatedValue, 500);
   });
+
+  test('counts shirts by player, league, maker and sponsor', () => {
+    const s = collectionInsights([
+      jersey({ playerName: 'Ronaldo', league: 'Premier League', brand: 'Nike', sponsor: 'AIG' }),
+      jersey({ playerName: 'ronaldo ', league: 'premier  league', brand: 'Adidas', sponsor: null }),
+      jersey({ playerName: null, league: null, brand: 'adidas', sponsor: null }),
+      jersey({ playerName: 'Messi', league: 'La Liga', brand: 'Nike', sponsor: '' }),
+      jersey({ playerName: null, league: null, brand: 'Nike', sponsor: 'Spotify' }),
+    ]);
+    assert.deepEqual(s.players, [{ label: 'Ronaldo', value: 2 }, { label: 'Messi', value: 1 }]);
+    assert.deepEqual(s.leagues, [{ label: 'Premier League', value: 2 }, { label: 'La Liga', value: 1 }]);
+    assert.deepEqual(s.makers, [{ label: 'Nike', value: 3 }, { label: 'Adidas', value: 2 }]);
+    assert.deepEqual(s.sponsors, [{ label: 'AIG', value: 1 }, { label: 'Spotify', value: 1 }]);
+    assert.deepEqual(s.filled, { players: 3, leagues: 3, makers: 5, sponsors: 2 });
+  });
+
+  test('folds everything past the top 8 into "Other"', () => {
+    const s = collectionInsights(
+      Array.from({ length: 10 }, (_, i) => jersey({ brand: `Maker ${i}` })),
+    );
+    assert.equal(s.makers.length, 8);
+    assert.deepEqual(s.makers.at(-1), { label: 'Other', value: 3 });
+  });
 });
 
 describe('photo shrinking', () => {

@@ -42,7 +42,11 @@ export function groupPlayers(jerseys: Jersey[]): PlayerSummary[] {
         const n = j.playerName!.trim().replace(/\s+/g, ' ');
         spellings.set(n, (spellings.get(n) ?? 0) + 1);
       }
-      const name = [...spellings].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))[0][0];
+      // The most used spelling; on a tie, one with capitals ("Ronaldo" over "ronaldo").
+      const capitals = (n: string) => (n.match(/\p{Lu}/gu) ?? []).length;
+      const name = [...spellings].sort(
+        (a, b) => b[1] - a[1] || capitals(b[0]) - capitals(a[0]) || a[0].localeCompare(b[0]),
+      )[0][0];
       const sorted = [...list].sort(bySeason);
       const years = sorted.map((j) => seasonYear(j.season)).filter(Boolean);
       return {

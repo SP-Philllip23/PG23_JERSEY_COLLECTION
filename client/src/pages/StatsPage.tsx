@@ -6,7 +6,8 @@ import { JerseyImage } from '../components/JerseyImage';
 import { EmptyState, ErrorState } from '../components/States';
 import { useAuth } from '../lib/auth';
 import { formatMoney, jerseyTitle } from '../lib/format';
-import { collectionInsights } from '../lib/stats';
+import { playerPath } from '../lib/players';
+import { collectionInsights, type Bar } from '../lib/stats';
 import type { Jersey } from '../lib/types';
 import { useJerseys } from '../lib/useJerseys';
 
@@ -45,6 +46,9 @@ function Highlight({ icon, label, jersey, detail }: {
     </Link>
   );
 }
+
+/** A bar that opens My collection searched for its name (league, maker or sponsor). */
+const search = (b: Bar) => (b.label === 'Other' ? null : `/collection?q=${encodeURIComponent(b.label)}`);
 
 export function StatsPage() {
   const { user, ready } = useAuth();
@@ -160,6 +164,38 @@ export function StatsPage() {
           linkFor={(b) => (b.label === 'Other' ? null : `/timeline?club=${encodeURIComponent(b.label)}`)}
         />
         <BarChart
+          title="Players"
+          subtitle={`${s.filled.players} of ${s.total} shirts have a player name. Click one to see their shirts.`}
+          bars={s.players}
+          unit="shirts"
+          linkFor={(b) => (b.label === 'Other' ? null : playerPath(b.label))}
+          empty="Add player names to your shirts to see this."
+        />
+        <BarChart
+          title="Leagues"
+          subtitle={`${s.filled.leagues} of ${s.total} shirts have a league`}
+          bars={s.leagues}
+          unit="shirts"
+          linkFor={search}
+          empty="Pick a league on your shirts to see this."
+        />
+        <BarChart
+          title="Kit makers"
+          subtitle={`${s.filled.makers} of ${s.total} shirts have a maker`}
+          bars={s.makers}
+          unit="shirts"
+          linkFor={search}
+          empty="Pick a manufacturer on your shirts to see this."
+        />
+        <BarChart
+          title="Sponsors"
+          subtitle={`${s.filled.sponsors} of ${s.total} shirts have a sponsor`}
+          bars={s.sponsors}
+          unit="shirts"
+          linkFor={search}
+          empty="Pick a sponsor on your shirts to see this."
+        />
+        <BarChart
           title="Shirts by decade"
           subtitle="By the season each shirt is from"
           bars={s.decades}
@@ -168,15 +204,17 @@ export function StatsPage() {
           empty="Add seasons to your shirts to see this."
         />
         <BarChart title="Kit types" subtitle="Home, away, retro and more" bars={s.kits} unit="shirts" />
-        <BarChart
-          title="Spending by year"
-          subtitle="Price paid, by the year you got each shirt"
-          bars={s.spending}
-          orientation="vertical"
-          format={money}
-          empty="Add the date you got a shirt and the price you paid to see your spending."
-        />
         <BarChart title="Versions" subtitle="Replica, authentic, match worn…" bars={s.versions} unit="shirts" />
+        <div className="grid lg:col-span-2">
+          <BarChart
+            title="Spending by year"
+            subtitle="Price paid, by the year you got each shirt"
+            bars={s.spending}
+            orientation="vertical"
+            format={money}
+            empty="Add the date you got a shirt and the price you paid to see your spending."
+          />
+        </div>
       </div>
     </div>
   );

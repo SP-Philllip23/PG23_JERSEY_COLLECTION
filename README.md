@@ -102,7 +102,8 @@ The installed app needs `npm start` running to add or edit jerseys.
 - **Wishlist**: keep track of shirts you want, with a priority and budget. **Got it!** turns
   a wish into a jersey in one step.
 - **Stats** shows totals, spending, your oldest and newest shirts, and charts by club,
-  decade, kit and version. **Club timelines** lay out each club's shirts season by season.
+  player, league, kit maker, sponsor, decade, kit and version. Each chart says how many
+  shirts have that detail filled in; click a bar to see those shirts. **Club timelines** lay out each club's shirts season by season.
 - **Players**: every name on the back of a shirt gets a page (from **Players** on the
   collection page, or by clicking the player's name on a jersey) with their shirts in season
   order, the numbers they wore and their career in shirts, such as Sporting CP → Manchester

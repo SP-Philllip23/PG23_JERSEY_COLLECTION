@@ -18,6 +18,9 @@ type Props = {
 };
 
 const plain = (v: number) => v.toLocaleString();
+/** "1 shirt", "2 shirts". */
+const unitFor = (unit: string | undefined, v: number) =>
+  unit ? ` ${v === 1 && unit.endsWith('s') ? unit.slice(0, -1) : unit}` : '';
 
 /**
  * A single-series bar chart: one hue, thin bars with a 4px rounded data end and a square
@@ -46,7 +49,7 @@ export function BarChart({
     >
       <span className="block text-sm font-semibold text-ink-100">
         {format(b.value)}
-        {unit ? ` ${unit}` : ''}
+        {unitFor(unit, b.value)}
         <span className="ml-1.5 font-normal text-ink-400">{share(b.value)}</span>
       </span>
       <span className="block text-ink-400">{b.label}</span>
@@ -61,7 +64,7 @@ export function BarChart({
       onPointerLeave: () => setActive(null),
       onFocus: () => setActive(i),
       onBlur: () => setActive(null),
-      'aria-label': `${b.label}: ${format(b.value)}${unit ? ` ${unit}` : ''}`,
+      'aria-label': `${b.label}: ${format(b.value)}${unitFor(unit, b.value)}`,
     };
     const to = linkFor?.(b);
     return to ? (

@@ -1,15 +1,30 @@
 import { seasonYear } from './format';
+import { groupPlayers } from './players';
 import type { Jersey } from './types';
 
 export type Bar = { label: string; value: number };
 
+/**
+ * Counts shirts per value. Differences in capitals and spaces don't split a group
+ * ("adidas" and "Adidas " are one bar), which is labelled with its most used spelling.
+ */
 function countBy(jerseys: Jersey[], key: (j: Jersey) => string | null): Bar[] {
-  const counts = new Map<string, number>();
+  const groups = new Map<string, Map<string, number>>();
   for (const j of jerseys) {
-    const k = key(j);
-    if (k) counts.set(k, (counts.get(k) ?? 0) + 1);
+    const label = key(j)?.trim().replace(/\s+/g, ' ');
+    if (!label) continue;
+    const id = label.toLowerCase();
+    const spellings = groups.get(id) ?? new Map<string, number>();
+    spellings.set(label, (spellings.get(label) ?? 0) + 1);
+    groups.set(id, spellings);
   }
-  return [...counts].map(([label, value]) => ({ label, value }));
+  const capitals = (n: string) => (n.match(/\p{Lu}/gu) ?? []).length;
+  return [...groups.values()].map((spellings) => {
+    const sorted = [...spellings].sort(
+      (a, b) => b[1] - a[1] || capitals(b[0]) - capitals(a[0]) || a[0].localeCompare(b[0]),
+    );
+    return { label: sorted[0][0], value: sorted.reduce((n, [, c]) => n + c, 0) };
+  });
 }
 
 /** The biggest groups, with everything past `limit` folded into one "Other" bar. */
@@ -71,6 +86,20 @@ export function collectionInsights(jerseys: Jersey[]) {
     decades: byDecade(jerseys),
     kits: topWithOther(countBy(jerseys, (j) => j.kitType), 8),
     versions: topWithOther(countBy(jerseys, (j) => j.version), 6),
+    players: topWithOther(
+      groupPlayers(jerseys).map((p) => ({ label: p.name, value: p.jerseys.length })),
+      8,
+    ),
+    leagues: topWithOther(countBy(jerseys, (j) => j.league), 8),
+    makers: topWithOther(countBy(jerseys, (j) => j.brand), 8),
+    sponsors: topWithOther(countBy(jerseys, (j) => j.sponsor), 8),
+    /** How many shirts have each detail filled in, to say how complete a chart is. */
+    filled: {
+      players: jerseys.filter((j) => j.playerName?.trim()).length,
+      leagues: jerseys.filter((j) => j.league?.trim()).length,
+      makers: jerseys.filter((j) => j.brand?.trim()).length,
+      sponsors: jerseys.filter((j) => j.sponsor?.trim()).length,
+    },
     spending: spendingByYear(jerseys),
     oldest: pick(dated, (a, b) => seasonYear(a.season) < seasonYear(b.season)),
     newestSeason: pick(dated, (a, b) => seasonYear(a.season) > seasonYear(b.season)),
