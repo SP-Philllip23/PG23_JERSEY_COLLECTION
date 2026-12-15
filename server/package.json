@@ -6,7 +6,8 @@
   "scripts": {
     "dev": "tsx watch --disable-warning=ExperimentalWarning src/index.ts",
     "start": "cross-env NODE_ENV=production tsx --disable-warning=ExperimentalWarning src/index.ts",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "test": "cross-env NODE_ENV=test node --import tsx --test --test-reporter=spec \"test/**/*.test.ts\""
   },
   "dependencies": {
     "cookie-parser": "^1.4.7",

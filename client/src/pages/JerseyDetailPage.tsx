@@ -1,7 +1,8 @@
-import { ArrowLeft, ChevronLeft, ChevronRight, Pencil, PenLine, Star, Trash2 } from 'lucide-react';
+import { ArrowLeft, ChevronLeft, ChevronRight, Pencil, PenLine, Printer, Star, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { JerseyImage } from '../components/JerseyImage';
+import { LikeButton } from '../components/LikeButton';
 import { ErrorState } from '../components/States';
 import { api } from '../lib/api';
 import { useAuth } from '../lib/auth';
@@ -160,20 +161,28 @@ export function JerseyDetailPage() {
             />
           </div>
 
-          {mine && (
-            <div className="mt-6 flex flex-wrap gap-2">
-              <Link to={`/jerseys/${jersey.id}/edit`} className="btn-primary">
-                <Pencil size={15} /> Edit
-              </Link>
-              <button className="btn-ghost" onClick={toggleFavorite} disabled={busy}>
-                <Star size={15} className={jersey.favorite ? 'fill-gold-400 text-gold-400' : ''} />
-                {jersey.favorite ? 'Favourite' : 'Mark favourite'}
-              </button>
+          <div className="mt-6 flex flex-wrap items-center gap-2">
+            {mine && (
+              <>
+                <Link to={`/jerseys/${jersey.id}/edit`} className="btn-primary">
+                  <Pencil size={15} /> Edit
+                </Link>
+                <button className="btn-ghost" onClick={toggleFavorite} disabled={busy}>
+                  <Star size={15} className={jersey.favorite ? 'fill-gold-400 text-gold-400' : ''} />
+                  {jersey.favorite ? 'Favourite' : 'Mark favourite'}
+                </button>
+              </>
+            )}
+            {!jersey.isSample && <LikeButton key={jersey.id} jersey={jersey} variant="full" />}
+            <Link to={`/jerseys/${jersey.id}/print`} className="btn-ghost" target="_blank" rel="noopener">
+              <Printer size={15} /> Print card
+            </Link>
+            {mine && (
               <button className="btn-danger" onClick={remove} disabled={busy}>
                 <Trash2 size={15} /> Delete
               </button>
-            </div>
-          )}
+            )}
+          </div>
 
           <dl className="card mt-6 px-5 py-1">
             <Row label="Kit" value={jersey.kitType} />
@@ -186,6 +195,7 @@ export function JerseyDetailPage() {
             <Row label="Sponsor" value={jersey.sponsor} />
             <Row label="Acquired" value={formatDate(jersey.acquiredOn)} />
             {mine && <Row label="Price paid" value={formatMoney(jersey.pricePaid)} />}
+            {mine && <Row label="Estimated value" value={formatMoney(jersey.estimatedValue)} />}
           </dl>
 
           {jersey.notes && (

@@ -11,18 +11,12 @@ import { Link, Navigate, useNavigate } from 'react-router';
 import { FormError } from '../components/AuthShell';
 import { api } from '../lib/api';
 import { useAuth } from '../lib/auth';
-import { parseCsv, toCsv } from '../lib/csv';
+import { parseCsv } from '../lib/csv';
+import { downloadCsv } from '../lib/download';
 import { FIELD_LABEL, mapHeaders, rowsToJerseys, TEMPLATE } from '../lib/importRows';
 import type { ImportResult } from '../lib/types';
 
-function downloadTemplate() {
-  const blob = new Blob(['﻿' + toCsv(TEMPLATE)], { type: 'text/csv;charset=utf-8' });
-  const a = document.createElement('a');
-  a.href = URL.createObjectURL(blob);
-  a.download = 'pg23-jersey-template.csv';
-  a.click();
-  URL.revokeObjectURL(a.href);
-}
+const downloadTemplate = () => downloadCsv(TEMPLATE, 'pg23-jersey-template.csv');
 
 export function ImportPage() {
   const { user, ready } = useAuth();

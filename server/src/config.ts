@@ -8,7 +8,8 @@ export const SERVER_ROOT = path.resolve(here, '..');
 
 // Load server/.env if it exists (built into Node 22+, no extra package needed).
 const envFile = path.join(SERVER_ROOT, '.env');
-if (existsSync(envFile)) process.loadEnvFile(envFile);
+// Tests set their own settings, so they never touch your real data or send email.
+if (existsSync(envFile) && process.env.NODE_ENV !== 'test') process.loadEnvFile(envFile);
 
 export const IS_PROD = process.env.NODE_ENV === 'production';
 export const PORT = Number(process.env.PORT ?? 3001);
@@ -40,3 +41,12 @@ export const SMTP = {
 };
 // Needs a password too when a user name is set, so a half-filled .env keeps the terminal fallback.
 export const EMAIL_ENABLED = !!SMTP.host && (!SMTP.user || !!SMTP.pass);
+
+// Automatic backups of everything (database + photos), as zip files.
+const days = Number(process.env.BACKUP_EVERY_DAYS ?? 7);
+export const AUTO_BACKUP = {
+  /** 0 turns automatic backups off. */
+  everyDays: Number.isFinite(days) && days > 0 ? days : 0,
+  keep: Math.max(1, Number(process.env.BACKUP_KEEP ?? 5) || 5),
+  dir: path.resolve(process.env.BACKUP_DIR || path.join(DATA_DIR, 'backups')),
+};

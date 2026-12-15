@@ -1,11 +1,11 @@
-import { CalendarClock, Gem, History, Sparkles } from 'lucide-react';
+import { CalendarClock, Gem, History, Sparkles, TrendingDown, TrendingUp } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { Link, Navigate } from 'react-router';
 import { BarChart } from '../components/BarChart';
 import { JerseyImage } from '../components/JerseyImage';
 import { EmptyState, ErrorState } from '../components/States';
 import { useAuth } from '../lib/auth';
-import { formatMoney } from '../lib/format';
+import { formatMoney, jerseyTitle } from '../lib/format';
 import { collectionInsights } from '../lib/stats';
 import type { Jersey } from '../lib/types';
 import { useJerseys } from '../lib/useJerseys';
@@ -122,6 +122,8 @@ export function StatsPage() {
         </div>
       </section>
 
+      {s.valuedCount > 0 && <ValueCard s={s} money={money} />}
+
       <section className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4" aria-label="Highlights">
         <Highlight
           icon={<History size={13} />}
@@ -177,5 +179,72 @@ export function StatsPage() {
         <BarChart title="Versions" subtitle="Replica, authentic, match worn…" bars={s.versions} unit="shirts" />
       </div>
     </div>
+  );
+}
+
+/** Estimated value of the collection, and how that compares with what was paid. */
+function ValueCard({
+  s,
+  money,
+}: {
+  s: ReturnType<typeof collectionInsights>;
+  money: (v: number) => string;
+}) {
+  const up = s.gain >= 0;
+  const pct = s.gainPaid > 0 ? Math.round((s.gain / s.gainPaid) * 100) : null;
+  return (
+    <section className="card grid gap-6 p-6 sm:grid-cols-3 sm:p-7" aria-label="Collection value">
+      <div>
+        <div className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-ink-400">
+          <Gem size={13} /> Estimated value
+        </div>
+        <div className="mt-1 text-4xl font-semibold leading-tight text-ink-100">{money(s.value)}</div>
+        <div className="mt-1 text-xs text-ink-400">
+          {s.valuedCount < s.total
+            ? `${s.valuedCount} of ${s.total} shirts have a value`
+            : 'Every shirt has a value'}
+        </div>
+      </div>
+      <div>
+        <div className="text-xs font-semibold uppercase tracking-wider text-ink-400">
+          {up ? 'Gain' : 'Loss'} on what you paid
+        </div>
+        {s.gainCount ? (
+          <>
+            <div className="mt-1 flex items-center gap-2 text-4xl font-semibold leading-tight text-ink-100">
+              {up ? (
+                <TrendingUp size={26} className="text-pitch-400" aria-hidden />
+              ) : (
+                <TrendingDown size={26} className="text-red-400" aria-hidden />
+              )}
+              {up ? '+' : '−'}
+              {money(Math.abs(s.gain))}
+            </div>
+            <div className="mt-1 text-xs text-ink-400">
+              {pct != null && `${up ? '+' : '−'}${Math.abs(pct)}% · `}
+              on {s.gainCount} shirt{s.gainCount === 1 ? '' : 's'} with a price and a value
+            </div>
+          </>
+        ) : (
+          <div className="mt-2 text-sm text-ink-400">
+            Add the price paid to valued shirts to see this.
+          </div>
+        )}
+      </div>
+      <div>
+        <div className="text-xs font-semibold uppercase tracking-wider text-ink-400">Most valuable</div>
+        {s.mostValuable && (
+          <Link
+            to={`/jerseys/${s.mostValuable.id}`}
+            className="mt-1 block font-semibold text-ink-100 hover:text-pitch-300"
+          >
+            {jerseyTitle(s.mostValuable)}
+            <span className="block text-sm font-normal text-ink-400">
+              {money(s.mostValuable.estimatedValue ?? 0)} · {s.mostValuable.season}
+            </span>
+          </Link>
+        )}
+      </div>
+    </section>
   );
 }

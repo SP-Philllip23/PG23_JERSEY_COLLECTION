@@ -7,6 +7,7 @@ const base = {
   sponsor: null,
   acquiredOn: null,
   pricePaid: null,
+  estimatedValue: null,
   notes: null,
   signed: false,
   favorite: false,

@@ -25,6 +25,7 @@ import {
 import { Link, Navigate, useNavigate } from 'react-router';
 import { FormError, PasswordField, PasswordStrength, passwordOk } from '../components/AuthShell';
 import { Avatar } from '../components/Avatar';
+import { AutoBackupCard } from '../components/AutoBackupCard';
 import { BackupCard } from '../components/BackupCard';
 import { PublicProfileCard } from '../components/PublicProfileCard';
 import { AvatarCropper } from '../components/AvatarCropper';
@@ -318,6 +319,8 @@ function Profile({ user }: { user: User }) {
           refresh().catch(() => undefined);
         }}
       />
+
+      {user.role === 'owner' && <AutoBackupCard />}
 
       <DangerZone
         user={user}

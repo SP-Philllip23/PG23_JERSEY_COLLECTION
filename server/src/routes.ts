@@ -1,3 +1,4 @@
+import { backupNow, listBackups } from './autobackup.js';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { unlink } from 'node:fs/promises';
 import path from 'node:path';
@@ -15,7 +16,7 @@ import {
   signOut,
   verifyPassword,
 } from './auth.js';
-import { APP_URL, EMAIL_ENABLED, UPLOADS_DIR } from './config.js';
+import { APP_URL, AUTO_BACKUP, EMAIL_ENABLED, UPLOADS_DIR } from './config.js';
 import { buildBackup, importJerseys, restoreBackup } from './backup.js';
 import * as store from './db.js';
 import { sendEmailChangeEmail, sendResetEmail } from './mail.js';
@@ -73,9 +74,29 @@ function badRequest(res: Response, error: z.ZodError) {
 }
 
 /** Price paid is private: only the jersey's owner sees it. */
-function forViewer(jersey: store.Jersey, user: store.User | undefined): store.Jersey {
-  return user && jersey.userId === user.id ? jersey : { ...jersey, pricePaid: null };
+type JerseyView = store.Jersey & { likes: number; likedByMe: boolean };
+
+/**
+ * Prepares jerseys for whoever is looking: adds like counts, and hides what the shirt cost
+ * and is worth from everyone but its owner.
+ */
+function present(jerseys: store.Jersey[], user: store.User | undefined): JerseyView[] {
+  const { counts, mine } = store.likeInfo(
+    jerseys.map((j) => j.id),
+    user?.id,
+  );
+  return jerseys.map((j) => {
+    const own = !!user && j.userId === user.id;
+    return {
+      ...j,
+      ...(own ? {} : { pricePaid: null, estimatedValue: null }),
+      likes: counts.get(j.id) ?? 0,
+      likedByMe: mine.has(j.id),
+    };
+  });
 }
+
+const forViewer = (jersey: store.Jersey, user: store.User | undefined) => present([jersey], user)[0];
 
 /** Loads a jersey for a write, answering 404 unless it belongs to the logged-in user. */
 function ownJersey(req: Request, res: Response): store.Jersey | undefined {
@@ -331,10 +352,10 @@ api.get('/jerseys', (req, res) => {
       res.status(401).json({ error: 'Please log in to see your collection.' });
       return;
     }
-    res.json(store.listJerseys(user.id));
+    res.json(present(store.listJerseys(user.id), user));
     return;
   }
-  res.json(store.listJerseys(null).map((j) => forViewer(j, user)));
+  res.json(present(store.listJerseys(null), user));
 });
 
 api.get('/jerseys/:id', (req, res) => {
@@ -349,7 +370,7 @@ api.post('/jerseys', requireUser, (req, res) => {
   const parsed = jerseySchema.safeParse(req.body);
   if (!parsed.success) return badRequest(res, parsed.error);
   const user = res.locals.user as store.User;
-  res.status(201).json(store.createJersey(parsed.data as store.JerseyInput, user.id));
+  res.status(201).json(forViewer(store.createJersey(parsed.data as store.JerseyInput, user.id), user));
 });
 
 api.put('/jerseys/:id', requireUser, (req, res) => {
@@ -357,7 +378,7 @@ api.put('/jerseys/:id', requireUser, (req, res) => {
   if (!jersey) return;
   const parsed = jerseyPatchSchema.safeParse(req.body);
   if (!parsed.success) return badRequest(res, parsed.error);
-  res.json(store.updateJersey(jersey.id, parsed.data as Partial<store.JerseyInput>));
+  res.json(forViewer(store.updateJersey(jersey.id, parsed.data as Partial<store.JerseyInput>)!, res.locals.user));
 });
 
 api.delete('/jerseys/:id', requireUser, async (req, res) => {
@@ -389,7 +410,7 @@ api.post('/jerseys/:id/photos', requireUser, upload.array('photos', 12), async (
     id,
     files.map((f) => f.filename),
   );
-  res.status(201).json(store.getJersey(id));
+  res.status(201).json(forViewer(store.getJersey(id)!, res.locals.user));
 });
 
 api.delete('/jerseys/:id/photos/:photoId', requireUser, async (req, res) => {
@@ -402,7 +423,7 @@ api.delete('/jerseys/:id/photos/:photoId', requireUser, async (req, res) => {
     return;
   }
   await removeFiles([file]);
-  res.json(store.getJersey(id));
+  res.json(forViewer(store.getJersey(id)!, res.locals.user));
 });
 
 api.post('/jerseys/:id/photos/:photoId/cover', requireUser, (req, res) => {
@@ -410,7 +431,7 @@ api.post('/jerseys/:id/photos/:photoId/cover', requireUser, (req, res) => {
   const photoId = id && idParam(req, res, 'photoId');
   if (!id || !photoId) return;
   if (!store.makeCover(id, photoId)) res.status(404).json({ error: 'Photo not found' });
-  else res.json(store.getJersey(id));
+  else res.json(forViewer(store.getJersey(id)!, res.locals.user));
 });
 
 /* ---------- Wishlist (private to each user) ---------- */
@@ -524,5 +545,69 @@ api.get('/u/:handle', (req, res) => {
   }
   const { userId, ...profile } = member;
   const viewer = currentUser(req);
-  res.json({ ...profile, jerseys: store.listJerseys(userId).map((j) => forViewer(j, viewer)) });
+  res.json({ ...profile, jerseys: present(store.listJerseys(userId), viewer) });
+});
+
+/* ---------- Likes ---------- */
+
+// Members can like shirts on public pages (not their own).
+async function like(req: Request, res: Response, liked: boolean) {
+  const id = idParam(req, res);
+  if (!id) return;
+  const user = res.locals.user as store.User;
+  const jersey = store.getJersey(id);
+  if (!jersey || !store.isJerseyPublic(jersey)) {
+    res.status(404).json({ error: 'Jersey not found' });
+    return;
+  }
+  if (jersey.userId === user.id) {
+    res.status(400).json({ error: 'You can’t like your own shirt.' });
+    return;
+  }
+  store.setLike(user.id, id, liked);
+  const { likes, likedByMe } = forViewer(jersey, user);
+  res.json({ likes, likedByMe });
+}
+api.post('/jerseys/:id/like', requireUser, (req, res) => like(req, res, true));
+api.delete('/jerseys/:id/like', requireUser, (req, res) => like(req, res, false));
+
+/* ---------- Automatic backups (site owner) ---------- */
+
+function requireOwner(_req: Request, res: Response, next: () => void) {
+  if ((res.locals.user as store.User).role !== 'owner') {
+    res.status(403).json({ error: 'Only the site owner can manage automatic backups.' });
+    return;
+  }
+  next();
+}
+
+const backupStatus = async () => ({
+  everyDays: AUTO_BACKUP.everyDays,
+  keep: AUTO_BACKUP.keep,
+  folder: AUTO_BACKUP.dir,
+  backups: await listBackups(),
+});
+
+api.get('/auto-backups', requireUser, requireOwner, async (_req, res) => {
+  res.json(await backupStatus());
+});
+
+api.post('/auto-backups', requireUser, requireOwner, async (_req, res) => {
+  try {
+    await backupNow();
+    res.json(await backupStatus());
+  } catch (err) {
+    console.error('Backup failed:', err);
+    res.status(500).json({ error: 'The backup couldn’t be saved. Check the backup folder and try again.' });
+  }
+});
+
+api.get('/popular', (req, res) => {
+  const viewer = currentUser(req);
+  const top = store.mostLiked(8);
+  const shown = present(
+    top.map((t) => t.jersey),
+    viewer,
+  );
+  res.json(shown.map((jersey, i) => ({ jersey, owner: top[i].owner })));
 });

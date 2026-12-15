@@ -35,6 +35,7 @@ export const jerseySchema = z.object({
     .optional()
     .or(z.literal('').transform(() => null)),
   pricePaid: z.number().min(0).max(1_000_000).nullable().optional(),
+  estimatedValue: z.number().min(0).max(1_000_000).nullable().optional(),
   notes: text(4000),
 });
 

@@ -99,6 +99,16 @@ The installed app needs `npm start` running to add or edit jerseys.
   (in Excel: **File → Save As → CSV**). Download the template to see the columns. Shirts
   already in your collection are skipped.
 - **Light or dark**: the sun/moon button in the top bar switches the theme.
+- **Estimated value**: next to the price paid, note what a shirt is worth today. **Stats**
+  then shows the collection's total value and your gain or loss. Only you see both numbers.
+- **Likes**: tap the ❤ on shirts in other members' public collections. The **Members** page
+  shows the most-liked shirts.
+- **Export**: in **My collection**, **Export** downloads your whole collection as a CSV file
+  that opens in Excel (and can be imported again).
+- **Print card**: on any jersey, **Print card** opens a one-page sheet with its photo and
+  details, for a display frame or insurance records.
+- **Photos are shrunk automatically** before upload (to 2000 pixels on the long side), so
+  phone photos don't fill your disk or slow the app down.
 
 ## Where your data lives
 
@@ -116,6 +126,13 @@ database while it's being written and damage it. A folder such as
 wishlist and profile picture. **Restore** adds a backup back into your account (anything
 already there is skipped). The data folder is deliberately not committed to GitHub (see
 `.gitignore`), so your photos and prices stay private.
+
+**Automatic backups**: every 7 days the app also saves a zip of *everything* (all accounts,
+jerseys and photos) to a `backups` folder inside the data folder, keeping the newest 5. The
+site owner can see them and click **Back up now** on their profile. To restore one, stop the
+app and unzip it into the data folder. Change the schedule, how many are kept, or the folder
+with `BACKUP_EVERY_DAYS`, `BACKUP_KEEP` and `BACKUP_DIR` in `server/.env`; pointing
+`BACKUP_DIR` at another drive or a OneDrive folder keeps a copy safe if this disk fails.
 
 ## How it's built
 
@@ -136,11 +153,14 @@ client/                 React app (the part you see)
                         wishlist, stats, timeline, import, members, public pages
   src/components/       Cards, shirt illustration, layout, charts, avatar cropper
   src/lib/types.ts      Kit types, conditions, versions and sizes (edit these lists freely)
+  test/                 Tests of the app's own logic (npm test)
   public/               App icons
 server/                 API and database
   src/db.ts             Database tables and queries
   src/routes.ts         API endpoints (jerseys, accounts, wishlist, backup, members)
   src/backup.ts         Backup, restore and spreadsheet import
+  src/autobackup.ts     Scheduled whole-site backups
+  test/                 API tests (npm test)
   src/mail.ts           Password-reset and email-change messages
   src/seed.ts           The sample jerseys
   .env.example          Settings template
@@ -154,6 +174,7 @@ server/                 API and database
 | `npm run build` | Builds the web app for installing |
 | `npm start` | Runs the built app on http://localhost:3000 |
 | `npm run typecheck` | Checks the TypeScript code for errors |
+| `npm test` | Runs the automated tests (uses a temporary folder, never your real data) |
 
 ### Jersey fields
 

@@ -37,6 +37,7 @@ const EMPTY: JerseyInput = {
   secondaryColor: '#ffffff',
   acquiredOn: '',
   pricePaid: null,
+  estimatedValue: null,
   notes: '',
 };
 
@@ -320,6 +321,18 @@ export function JerseyFormPage() {
             value={form.pricePaid ?? ''}
             onChange={(e) =>
               set('pricePaid', e.target.value === '' ? null : Number(e.target.value))
+            }
+          />
+        </Field>
+        <Field label="Estimated value" hint="What it’s worth today. Only you can see this">
+          <input
+            type="number"
+            min={0}
+            step="0.01"
+            className="field"
+            value={form.estimatedValue ?? ''}
+            onChange={(e) =>
+              set('estimatedValue', e.target.value === '' ? null : Number(e.target.value))
             }
           />
         </Field>

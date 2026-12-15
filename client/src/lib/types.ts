@@ -34,14 +34,21 @@ export type Jersey = {
   secondaryColor: string;
   acquiredOn: string | null;
   pricePaid: number | null;
+  /** What the owner thinks it's worth now. Like the price, only the owner sees it. */
+  estimatedValue: number | null;
   notes: string | null;
   isSample: boolean;
   createdAt: string;
   updatedAt: string;
   photos: Photo[];
+  likes: number;
+  likedByMe: boolean;
 };
 
-export type JerseyInput = Omit<Jersey, 'id' | 'userId' | 'isSample' | 'createdAt' | 'updatedAt' | 'photos'>;
+export type JerseyInput = Omit<
+  Jersey,
+  'id' | 'userId' | 'isSample' | 'createdAt' | 'updatedAt' | 'photos' | 'likes' | 'likedByMe'
+>;
 
 // Choices offered in the form and filters. Edit these lists to suit your collection.
 export const KIT_TYPES = [
@@ -110,6 +117,18 @@ export type PublicMember = {
   avatarUrl: string | null;
   memberSince: string;
   jerseyCount: number;
+  likeCount: number;
+};
+
+/** A much-liked shirt from someone's public collection. */
+export type PopularJersey = { jersey: Jersey; owner: { name: string; handle: string } };
+
+/** Whole-site automatic backups (site owner only). */
+export type AutoBackupStatus = {
+  everyDays: number;
+  keep: number;
+  folder: string;
+  backups: { name: string; size: number; createdAt: string }[];
 };
 
 export type PublicCollection = PublicMember & { jerseys: Jersey[] };

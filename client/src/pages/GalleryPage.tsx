@@ -1,5 +1,6 @@
 import {
   ChartColumn,
+  FileDown,
   FileSpreadsheet,
   GitCommitHorizontal,
   PenLine,
@@ -15,6 +16,8 @@ import { JerseyCard } from '../components/JerseyCard';
 import { EmptyState, ErrorState, LoadingGrid } from '../components/States';
 import { api, type JerseyScope } from '../lib/api';
 import { useAuth } from '../lib/auth';
+import { downloadCsv } from '../lib/download';
+import { jerseysToRows } from '../lib/importRows';
 import { collectionStats, seasonYear } from '../lib/format';
 import { useJerseys } from '../lib/useJerseys';
 import { CONDITIONS, KIT_TYPES, VERSIONS, type Jersey } from '../lib/types';
@@ -156,6 +159,19 @@ export function GalleryPage({ scope }: { scope: JerseyScope }) {
                   <Link to="/import" className="btn-ghost !py-2">
                     <FileSpreadsheet size={16} /> Import
                   </Link>
+                  {jerseys.length > 0 && (
+                    <button
+                      className="btn-ghost !py-2"
+                      onClick={() =>
+                        downloadCsv(
+                          jerseysToRows(jerseys),
+                          `pg23-collection-${new Date().toISOString().slice(0, 10)}.csv`,
+                        )
+                      }
+                    >
+                      <FileDown size={16} /> Export
+                    </button>
+                  )}
                 </>
               )}
             </div>

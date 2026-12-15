@@ -129,6 +129,21 @@ if (!jerseyColumns.some((c) => c.name === 'user_id')) {
   db.exec('ALTER TABLE jerseys ADD COLUMN user_id INTEGER REFERENCES users(id) ON DELETE CASCADE');
 }
 db.exec('CREATE INDEX IF NOT EXISTS idx_jerseys_user ON jerseys(user_id)');
+// What the owner thinks the shirt is worth today (private, like the price paid).
+if (!jerseyColumns.some((c) => c.name === 'estimated_value')) {
+  db.exec('ALTER TABLE jerseys ADD COLUMN estimated_value REAL');
+}
+
+// One row per member who liked a jersey.
+db.exec(`
+  CREATE TABLE IF NOT EXISTS likes (
+    user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    jersey_id  INTEGER NOT NULL REFERENCES jerseys(id) ON DELETE CASCADE,
+    created_at TEXT NOT NULL DEFAULT (datetime('now')),
+    PRIMARY KEY (user_id, jersey_id)
+  );
+  CREATE INDEX IF NOT EXISTS idx_likes_jersey ON likes(jersey_id);
+`);
 
 type JerseyRow = {
   id: number;
@@ -151,6 +166,7 @@ type JerseyRow = {
   secondary_color: string;
   acquired_on: string | null;
   price_paid: number | null;
+  estimated_value: number | null;
   notes: string | null;
   is_sample: number;
   created_at: string;
@@ -182,6 +198,7 @@ export type Jersey = {
   secondaryColor: string;
   acquiredOn: string | null;
   pricePaid: number | null;
+  estimatedValue: number | null;
   notes: string | null;
   isSample: boolean;
   createdAt: string;
@@ -211,6 +228,7 @@ const COLUMN_FOR: Record<keyof JerseyInput, keyof JerseyRow> = {
   secondaryColor: 'secondary_color',
   acquiredOn: 'acquired_on',
   pricePaid: 'price_paid',
+  estimatedValue: 'estimated_value',
   notes: 'notes',
 };
 
@@ -236,6 +254,7 @@ function toJersey(row: JerseyRow, photos: PhotoRow[]): Jersey {
     secondaryColor: row.secondary_color,
     acquiredOn: row.acquired_on,
     pricePaid: row.price_paid,
+    estimatedValue: row.estimated_value,
     notes: row.notes,
     isSample: row.is_sample === 1,
     createdAt: row.created_at,
@@ -717,31 +736,90 @@ export type PublicMember = {
   avatarUrl: string | null;
   memberSince: string;
   jerseyCount: number;
+  likeCount: number;
 };
 
-const toMember = (r: UserRow & { jersey_count: number }): PublicMember => ({
+type MemberRow = UserRow & { jersey_count: number; like_count: number };
+
+const toMember = (r: MemberRow): PublicMember => ({
   name: r.name,
   handle: r.handle!,
   bio: r.bio,
   avatarUrl: r.avatar ? `/uploads/${r.avatar}` : null,
   memberSince: r.created_at,
   jerseyCount: r.jersey_count,
+  likeCount: r.like_count,
 });
 
-const MEMBER_SQL = `SELECT u.*, (SELECT COUNT(*) FROM jerseys j WHERE j.user_id = u.id) AS jersey_count
+const MEMBER_SQL = `SELECT u.*, (SELECT COUNT(*) FROM jerseys j WHERE j.user_id = u.id) AS jersey_count,
+    (SELECT COUNT(*) FROM likes l JOIN jerseys j ON j.id = l.jersey_id WHERE j.user_id = u.id) AS like_count
   FROM users u WHERE u.is_public = 1 AND u.handle IS NOT NULL`;
 
 export function listPublicMembers(): PublicMember[] {
   return (
-    db.prepare(`${MEMBER_SQL} ORDER BY jersey_count DESC, u.name`).all() as unknown as (UserRow & {
-      jersey_count: number;
-    })[]
+    db.prepare(`${MEMBER_SQL} ORDER BY jersey_count DESC, u.name`).all() as unknown as MemberRow[]
   ).map(toMember);
 }
 
 export function getPublicMember(handle: string): (PublicMember & { userId: number }) | undefined {
   const row = db.prepare(`${MEMBER_SQL} AND u.handle = ?`).get(handle) as
-    | (UserRow & { jersey_count: number })
+    | MemberRow
     | undefined;
   return row ? { ...toMember(row), userId: row.id } : undefined;
+}
+
+/* ---------- Likes ---------- */
+
+/** Like count per jersey, and which of them the viewer has liked. */
+export function likeInfo(jerseyIds: number[], viewerId: number | undefined) {
+  const counts = new Map<number, number>();
+  const mine = new Set<number>();
+  if (!jerseyIds.length) return { counts, mine };
+  const marks = jerseyIds.map(() => '?').join(',');
+  for (const r of db
+    .prepare(`SELECT jersey_id, COUNT(*) AS n FROM likes WHERE jersey_id IN (${marks}) GROUP BY jersey_id`)
+    .all(...jerseyIds) as { jersey_id: number; n: number }[]) {
+    counts.set(r.jersey_id, r.n);
+  }
+  if (viewerId != null) {
+    for (const r of db
+      .prepare(`SELECT jersey_id FROM likes WHERE user_id = ? AND jersey_id IN (${marks})`)
+      .all(viewerId, ...jerseyIds) as { jersey_id: number }[]) {
+      mine.add(r.jersey_id);
+    }
+  }
+  return { counts, mine };
+}
+
+export function setLike(userId: number, jerseyId: number, liked: boolean) {
+  if (liked) {
+    db.prepare('INSERT OR IGNORE INTO likes (user_id, jersey_id) VALUES (?, ?)').run(userId, jerseyId);
+  } else {
+    db.prepare('DELETE FROM likes WHERE user_id = ? AND jersey_id = ?').run(userId, jerseyId);
+  }
+}
+
+/** Is this jersey on a public page (a public member's, or the site showcase)? */
+export function isJerseyPublic(jersey: Jersey): boolean {
+  if (jersey.userId == null || jersey.userId === siteOwnerId()) return true;
+  return !!db
+    .prepare('SELECT 1 FROM users WHERE id = ? AND is_public = 1 AND handle IS NOT NULL')
+    .get(jersey.userId);
+}
+
+/** The most-liked shirts from public collections, with who owns them. */
+export function mostLiked(limit = 8): { jersey: Jersey; owner: { name: string; handle: string } }[] {
+  const rows = db
+    .prepare(
+      `SELECT j.id, u.name, u.handle, COUNT(*) AS n FROM likes l
+         JOIN jerseys j ON j.id = l.jersey_id
+         JOIN users u ON u.id = j.user_id
+       WHERE u.is_public = 1 AND u.handle IS NOT NULL
+       GROUP BY j.id ORDER BY n DESC, MAX(l.created_at) DESC LIMIT ?`,
+    )
+    .all(limit) as { id: number; name: string; handle: string }[];
+  return rows.flatMap((r) => {
+    const jersey = getJersey(r.id);
+    return jersey ? [{ jersey, owner: { name: r.name, handle: r.handle } }] : [];
+  });
 }

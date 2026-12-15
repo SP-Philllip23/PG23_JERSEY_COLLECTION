@@ -1,11 +1,12 @@
-import { Search, Shirt, Users } from 'lucide-react';
+import { Heart, Search, Shirt, Users } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router';
 import { Avatar } from '../components/Avatar';
+import { JerseyCard } from '../components/JerseyCard';
 import { EmptyState, ErrorState } from '../components/States';
 import { api } from '../lib/api';
 import { useAuth } from '../lib/auth';
-import type { PublicMember } from '../lib/types';
+import type { PopularJersey, PublicMember } from '../lib/types';
 
 /** Every member who chose to share their collection. */
 export function MembersPage() {
@@ -13,9 +14,11 @@ export function MembersPage() {
   const [members, setMembers] = useState<PublicMember[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [q, setQ] = useState('');
+  const [popular, setPopular] = useState<PopularJersey[]>([]);
 
   useEffect(() => {
     api.listMembers().then(setMembers, (e: Error) => setError(e.message));
+    api.popular().then(setPopular, () => setPopular([])); // a nice extra; the page works without it
   }, []);
 
   const shown = useMemo(() => {
@@ -90,7 +93,14 @@ export function MembersPage() {
                 <Avatar user={m} className="h-14 w-14 rounded-2xl text-lg" />
                 <div className="min-w-0 flex-1">
                   <div className="truncate font-semibold text-ink-100 group-hover:text-pitch-300">{m.name}</div>
-                  <div className="truncate text-xs text-ink-400">/u/{m.handle}</div>
+                  <div className="flex items-center gap-2 truncate text-xs text-ink-400">
+                    /u/{m.handle}
+                    {m.likeCount > 0 && (
+                      <span className="inline-flex items-center gap-0.5" title={`${m.likeCount} likes`}>
+                        · <Heart size={11} aria-hidden /> {m.likeCount}
+                      </span>
+                    )}
+                  </div>
                   {m.bio && <p className="mt-1 line-clamp-2 text-sm text-ink-300">{m.bio}</p>}
                 </div>
                 <div className="shrink-0 text-center">
@@ -106,6 +116,30 @@ export function MembersPage() {
             <p className="flex items-center gap-2 text-sm text-ink-400">
               <Users size={16} /> No members match “{q}”.
             </p>
+          )}
+
+          {popular.length > 0 && (
+            <section className="space-y-4 pt-4">
+              <div>
+                <h2 className="display flex items-center gap-2 text-3xl">
+                  <Heart size={22} className="text-[#e4252b]" aria-hidden /> Most liked shirts
+                </h2>
+                <p className="mt-1 text-sm text-ink-400">The fans’ favourites from every public collection.</p>
+              </div>
+              <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4">
+                {popular.map(({ jersey, owner }, i) => (
+                  <div key={jersey.id} className="space-y-2">
+                    <JerseyCard jersey={jersey} index={i} />
+                    <Link
+                      to={`/u/${owner.handle}`}
+                      className="block truncate px-1 text-xs text-ink-400 hover:text-pitch-300"
+                    >
+                      from {owner.name}’s collection
+                    </Link>
+                  </div>
+                ))}
+              </div>
+            </section>
           )}
         </>
       )}

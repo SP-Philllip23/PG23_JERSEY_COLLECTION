@@ -47,6 +47,7 @@ const ALIASES: Record<keyof JerseyInput, string[]> = {
     'purchasedate',
   ],
   pricePaid: ['price', 'pricepaid', 'cost', 'paid', 'amount'],
+  estimatedValue: ['value', 'estimatedvalue', 'worth', 'marketvalue', 'currentvalue', 'valuation'],
   notes: ['notes', 'note', 'comments', 'comment', 'story', 'description'],
 };
 
@@ -84,6 +85,7 @@ export const FIELD_LABEL: Record<keyof JerseyInput, string> = {
   secondaryColor: 'Trim colour',
   acquiredOn: 'Date acquired',
   pricePaid: 'Price paid',
+  estimatedValue: 'Estimated value',
   notes: 'Notes',
 };
 
@@ -157,6 +159,7 @@ export function rowsToJerseys(rows: string[][], fields: (keyof JerseyInput | nul
     const problems: string[] = [];
     const acquiredRaw = get('acquiredOn');
     const priceRaw = get('pricePaid');
+    const valueRaw = get('estimatedValue');
     const input: JerseyInput = {
       club: get('club'),
       season: get('season'),
@@ -176,6 +179,7 @@ export function rowsToJerseys(rows: string[][], fields: (keyof JerseyInput | nul
       secondaryColor: colour(get('secondaryColor'), '#ffffff'),
       acquiredOn: date(acquiredRaw),
       pricePaid: money(priceRaw),
+      estimatedValue: money(valueRaw),
       notes: get('notes') || null,
     };
     if (!input.club) problems.push('Club is missing');
@@ -184,6 +188,8 @@ export function rowsToJerseys(rows: string[][], fields: (keyof JerseyInput | nul
       problems.push('Number is longer than 4 characters');
     if (acquiredRaw && !input.acquiredOn) problems.push(`Couldn’t read the date “${acquiredRaw}”`);
     if (priceRaw && input.pricePaid == null) problems.push(`Couldn’t read the price “${priceRaw}”`);
+    if (valueRaw && input.estimatedValue == null)
+      problems.push(`Couldn’t read the estimated value “${valueRaw}”`);
     return { line: i + 2, input, problems };
   });
 }
@@ -204,6 +210,7 @@ export const TEMPLATE: string[][] = [
     'Trim colour',
     'Date acquired',
     'Price paid',
+    'Estimated value',
     'Manufacturer',
     'Sponsor',
     'League',
@@ -225,6 +232,7 @@ export const TEMPLATE: string[][] = [
     'white',
     '2021-06-01',
     '120',
+    '250',
     'Nike',
     'AIG',
     'Premier League',
@@ -232,3 +240,13 @@ export const TEMPLATE: string[][] = [
     'Moscow final season',
   ],
 ];
+
+/** Which field each TEMPLATE column holds, so exports can be imported again unchanged. */
+const EXPORT_FIELDS = mapHeaders(TEMPLATE[0]) as (keyof JerseyInput)[];
+
+/** A collection as spreadsheet rows (heading row first), in the same layout as TEMPLATE. */
+export function jerseysToRows(jerseys: JerseyInput[]): string[][] {
+  const cell = (v: JerseyInput[keyof JerseyInput]) =>
+    typeof v === 'boolean' ? (v ? 'yes' : 'no') : v == null ? '' : String(v);
+  return [TEMPLATE[0], ...jerseys.map((j) => EXPORT_FIELDS.map((f) => cell(j[f])))];
+}

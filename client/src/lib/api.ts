@@ -1,6 +1,9 @@
+import { shrinkPhoto } from './image';
 import type {
+  AutoBackupStatus,
   ImportResult,
   Jersey,
+  PopularJersey,
   PublicCollection,
   PublicMember,
   JerseyInput,
@@ -95,11 +98,17 @@ export const api = {
   deleteJersey: (id: number) => request<void>(`/api/jerseys/${id}`, { method: 'DELETE' }),
   deleteSamples: () => request<{ deleted: number }>('/api/samples', { method: 'DELETE' }),
 
-  uploadPhotos: (id: number, files: File[]) => {
+  /** Phone photos are shrunk first, so pages load fast and backups stay small. */
+  uploadPhotos: async (id: number, files: File[]) => {
     const form = new FormData();
-    files.forEach((f) => form.append('photos', f));
+    for (const f of files) form.append('photos', await shrinkPhoto(f));
     return request<Jersey>(`/api/jerseys/${id}/photos`, { method: 'POST', body: form });
   },
+  setLike: (id: number, liked: boolean) =>
+    request<{ likes: number; likedByMe: boolean }>(`/api/jerseys/${id}/like`, {
+      method: liked ? 'POST' : 'DELETE',
+    }),
+  popular: () => request<PopularJersey[]>('/api/popular'),
   deletePhoto: (id: number, photoId: number) =>
     request<Jersey>(`/api/jerseys/${id}/photos/${photoId}`, { method: 'DELETE' }),
   makeCover: (id: number, photoId: number) =>
@@ -126,6 +135,8 @@ export const api = {
   updatePublicProfile: (data: { isPublic: boolean; handle: string; bio: string }) =>
     request<{ user: User }>('/api/auth/me/public', { method: 'PUT', body: json(data) }),
   listMembers: () => request<PublicMember[]>('/api/members'),
+  autoBackups: () => request<AutoBackupStatus>('/api/auto-backups'),
+  runAutoBackup: () => request<AutoBackupStatus>('/api/auto-backups', { method: 'POST' }),
   getPublicCollection: (handle: string) =>
     request<PublicCollection>(`/api/u/${encodeURIComponent(handle)}`),
 };

@@ -3,13 +3,14 @@ import { Link } from 'react-router';
 import { playerLine } from '../lib/format';
 import type { Jersey } from '../lib/types';
 import { JerseyImage } from './JerseyImage';
+import { LikeButton } from './LikeButton';
 
 export function JerseyCard({ jersey, index }: { jersey: Jersey; index: number }) {
   const player = playerLine(jersey);
   return (
     <Link
       to={`/jerseys/${jersey.id}`}
-      className="card group animate-rise overflow-hidden transition duration-300 hover:-translate-y-1 hover:border-fg/15 hover:shadow-2xl hover:shadow-black/40"
+      className="card group block animate-rise overflow-hidden transition duration-300 hover:-translate-y-1 hover:border-fg/15 hover:shadow-2xl hover:shadow-black/40"
       style={{ animationDelay: `${Math.min(index, 12) * 30}ms` }}
     >
       <div className="relative aspect-[4/5] overflow-hidden bg-ink-950/50">
@@ -44,6 +45,7 @@ export function JerseyCard({ jersey, index }: { jersey: Jersey; index: number })
             Sample
           </span>
         )}
+        {!jersey.isSample && <LikeButton jersey={jersey} />}
       </div>
       <div className="p-4">
         <div className="flex items-baseline justify-between gap-2">

@@ -52,12 +52,21 @@ const pick = (list: Jersey[], better: (a: Jersey, b: Jersey) => boolean) =>
 export function collectionInsights(jerseys: Jersey[]) {
   const dated = jerseys.filter((j) => seasonYear(j.season));
   const priced = jerseys.filter((j) => j.pricePaid != null);
+  const valued = jerseys.filter((j) => j.estimatedValue != null);
+  // Gain or loss only counts shirts with both a price and a value, so it compares like with like.
+  const both = valued.filter((j) => j.pricePaid != null);
   return {
     total: jerseys.length,
     clubs: new Set(jerseys.map((j) => j.club)).size,
     signed: jerseys.filter((j) => j.signed).length,
     spent: priced.reduce((n, j) => n + (j.pricePaid ?? 0), 0),
     pricedCount: priced.length,
+    value: valued.reduce((n, j) => n + (j.estimatedValue ?? 0), 0),
+    valuedCount: valued.length,
+    gain: both.reduce((n, j) => n + (j.estimatedValue ?? 0) - (j.pricePaid ?? 0), 0),
+    gainCount: both.length,
+    gainPaid: both.reduce((n, j) => n + (j.pricePaid ?? 0), 0),
+    mostValuable: pick(valued, (a, b) => (a.estimatedValue ?? 0) > (b.estimatedValue ?? 0)),
     topClubs: topWithOther(countBy(jerseys, (j) => j.club), 8),
     decades: byDecade(jerseys),
     kits: topWithOther(countBy(jerseys, (j) => j.kitType), 8),
