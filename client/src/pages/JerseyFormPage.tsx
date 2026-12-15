@@ -11,6 +11,7 @@ import { useAuth } from '../lib/auth';
 import { findSameShirt } from '../lib/format';
 import { colorsFromPhoto, IMAGE_ACCEPT, toUsableImage } from '../lib/image';
 import { FAMOUS_SPONSORS, KIT_MAKERS, TOP_LEAGUES } from '../lib/kitColors';
+import { groupPlayers, usualNumber } from '../lib/players';
 import { useJerseys } from '../lib/useJerseys';
 import {
   CONDITIONS,
@@ -120,6 +121,8 @@ export function JerseyFormPage() {
   /** The colours from before they were read from a photo, for Undo. */
   const [beforePhotoColors, setBeforePhotoColors] = useState<[string, string] | null>(null);
   const [readingColors, setReadingColors] = useState(false);
+  /** Set while the number was filled in from the player's other shirts (not typed). */
+  const [autoNumber, setAutoNumber] = useState<string | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -189,6 +192,20 @@ export function JerseyFormPage() {
     () => withYourOwn(FAMOUS_SPONSORS, 'Famous sponsors', suggestions.sponsors, 'Your other sponsors'),
     [suggestions.sponsors],
   );
+  const playerOptions = useMemo<ComboOption[]>(
+    () =>
+      groupPlayers(jerseys)
+        .filter((p) => !editingId || p.jerseys.some((j) => j.id !== editingId))
+        .map((p) => ({
+          value: p.name,
+          detail: [p.numbers.length ? p.numbers.map((n) => `#${n}`).join(' ') : null,
+            `${p.jerseys.length} shirt${p.jerseys.length === 1 ? '' : 's'}`]
+            .filter(Boolean)
+            .join(' · '),
+        }))
+        .sort((a, b) => a.value.localeCompare(b.value)),
+    [jerseys, editingId],
+  );
   const makerOptions = useMemo(
     () => withYourOwn(KIT_MAKERS, 'Kit makers', suggestions.brands, 'Your other makers'),
     [suggestions.brands],
@@ -229,6 +246,23 @@ export function JerseyFormPage() {
       setSaving(false);
     }
   };
+
+  /**
+   * Fills in the player's usual number when it's empty, or when it was filled in this way
+   * before (so changing the player or club updates it). A typed number is never replaced.
+   */
+  const fillNumber = (playerName: string, club: string) => {
+    const others = jerseys.filter((j) => j.id !== editingId);
+    const found = usualNumber(others, playerName, club);
+    setForm((f) => {
+      const ours = f.playerNumber === '' || (autoNumber !== null && f.playerNumber === autoNumber);
+      if (!ours) return f;
+      const number = found?.number ?? '';
+      setAutoNumber(found ? number : null);
+      return { ...f, playerNumber: number };
+    });
+  };
+  const known = form.playerName ? usualNumber(jerseys.filter((j) => j.id !== editingId), form.playerName, form.club) : null;
 
   const setColor = (key: 'primaryColor' | 'secondaryColor', hex: string) => {
     set(key, hex);
@@ -307,7 +341,17 @@ export function JerseyFormPage() {
 
       <Section title="The shirt">
         <Field label="Club or team *">
-          <input className="field" list="clubs" required maxLength={80} {...text('club')} />
+          <input
+            className="field"
+            list="clubs"
+            required
+            maxLength={80}
+            value={form.club}
+            onChange={(e) => {
+              set('club', e.target.value);
+              if (form.playerName) fillNumber(form.playerName, e.target.value);
+            }}
+          />
         </Field>
         <Field label="Season *" hint="For example 2024/25, or 2022 for a tournament shirt">
           <input
@@ -411,11 +455,39 @@ export function JerseyFormPage() {
       </Section>
 
       <Section title="Player">
-        <Field label="Player name">
-          <input className="field" maxLength={80} {...text('playerName')} />
+        <Field label="Player name" hint="Pick a player you have, so their shirts stay together">
+          <Combobox
+            value={form.playerName ?? ''}
+            onChange={(v) => {
+              set('playerName', v);
+              fillNumber(v, form.club);
+            }}
+            options={playerOptions}
+            maxLength={80}
+            placeholder={playerOptions.length ? 'Pick or type a player' : undefined}
+            footer={playerOptions.length ? 'New player? Just type the name.' : undefined}
+          />
         </Field>
-        <Field label="Number">
-          <input className="field" maxLength={4} inputMode="numeric" {...text('playerNumber')} />
+        <Field
+          label="Number"
+          hint={
+            autoNumber !== null && form.playerNumber === autoNumber && known
+              ? known.atClub && form.club.trim()
+                ? `Their usual number at ${form.club.trim()}`
+                : `Their usual number in your collection`
+              : undefined
+          }
+        >
+          <input
+            className="field"
+            maxLength={4}
+            inputMode="numeric"
+            value={form.playerNumber ?? ''}
+            onChange={(e) => {
+              set('playerNumber', e.target.value);
+              setAutoNumber(null); // typed by hand: leave it alone from now on
+            }}
+          />
         </Field>
       </Section>
 

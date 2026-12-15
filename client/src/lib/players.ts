@@ -59,3 +59,38 @@ export function groupPlayers(jerseys: Jersey[]): PlayerSummary[] {
     })
     .sort((a, b) => b.jerseys.length - a.jerseys.length || a.name.localeCompare(b.name));
 }
+
+/**
+ * The number a player usually wears, going by the shirts already in the collection: their
+ * most common number at this club if there is one, otherwise their most common number.
+ * Ties go to the newest shirt. Returns null for a player with no numbered shirts.
+ */
+export function usualNumber(
+  jerseys: Jersey[],
+  playerName: string,
+  club: string,
+): { number: string; atClub: boolean } | null {
+  const key = playerKey(playerName);
+  if (!key) return null;
+  const numbered = jerseys
+    .filter((j) => j.playerName && playerKey(j.playerName) === key && j.playerNumber?.trim())
+    .sort(bySeason);
+  const mostCommon = (list: Jersey[]) => {
+    const counts = new Map<string, number>();
+    for (const j of list) {
+      const n = j.playerNumber!.trim();
+      counts.set(n, (counts.get(n) ?? 0) + 1);
+    }
+    let best: string | null = null;
+    // Later (newer) shirts win ties because they're visited last with >=.
+    for (const j of list) {
+      const n = j.playerNumber!.trim();
+      if (best === null || counts.get(n)! >= counts.get(best)!) best = n;
+    }
+    return best;
+  };
+  const clubKey = club.trim().toLowerCase();
+  const atClub = clubKey ? numbered.filter((j) => j.club.trim().toLowerCase() === clubKey) : [];
+  if (atClub.length) return { number: mostCommon(atClub)!, atClub: true };
+  return numbered.length ? { number: mostCommon(numbered)!, atClub: false } : null;
+}

@@ -7,7 +7,7 @@ import { goalProgress, seasonLabel } from '../src/lib/goals';
 import { fitWithin, isHeicFile, isHeicHeader } from '../src/lib/image';
 import { pickKitColors, TOP_LEAGUES } from '../src/lib/kitColors';
 import { matchResult, memorySummary } from '../src/lib/memories';
-import { groupPlayers, playerKey, playerPath } from '../src/lib/players';
+import { groupPlayers, playerKey, playerPath, usualNumber } from '../src/lib/players';
 import { jerseysToRows, mapHeaders, rowsToJerseys, TEMPLATE } from '../src/lib/importRows';
 import { collectionInsights } from '../src/lib/stats';
 import type { GoalInput, Jersey, JerseyInput, Memory, Wish } from '../src/lib/types';
@@ -258,6 +258,25 @@ describe('players', () => {
     ]);
     assert.deepEqual(p.path, ['Manchester United', 'Real Madrid', 'Manchester United']);
     assert.deepEqual(p.clubs, ['Manchester United', 'Real Madrid']);
+  });
+
+  test('fills in the number a player usually wears, at this club if possible', () => {
+    const shirts = [
+      jersey({ club: 'Sporting CP', season: '2002/03', playerName: 'Ronaldo', playerNumber: '28' }),
+      jersey({ club: 'Manchester United', season: '2003/04', playerName: 'Ronaldo', playerNumber: '7' }),
+      jersey({ club: 'Real Madrid', season: '2009/10', playerName: 'Ronaldo', playerNumber: '9' }),
+      jersey({ club: 'Real Madrid', season: '2013/14', playerName: 'Ronaldo', playerNumber: '7' }),
+      jersey({ club: 'Juventus', season: '2018/19', playerName: 'RONALDO', playerNumber: '7' }),
+      jersey({ club: 'Barcelona', season: '2010/11', playerName: 'Messi', playerNumber: null }),
+    ];
+    assert.deepEqual(usualNumber(shirts, 'Ronaldo', 'Sporting CP'), { number: '28', atClub: true });
+    assert.deepEqual(usualNumber(shirts, 'ronaldo', 'manchester united'), { number: '7', atClub: true });
+    // one 9 and one 7 at Real Madrid: the newer shirt wins
+    assert.deepEqual(usualNumber(shirts, 'Ronaldo', 'Real Madrid'), { number: '7', atClub: true });
+    // a new club: their most common number anywhere
+    assert.deepEqual(usualNumber(shirts, 'Ronaldo', 'Al Nassr'), { number: '7', atClub: false });
+    assert.equal(usualNumber(shirts, 'Messi', 'Barcelona'), null, 'no numbered shirts');
+    assert.equal(usualNumber(shirts, 'Someone new', 'Barcelona'), null);
   });
 
   test('names make safe links and match however they are typed', () => {

@@ -107,6 +107,9 @@ The installed app needs `npm start` running to add or edit jerseys.
   collection page, or by clicking the player's name on a jersey) with their shirts in season
   order, the numbers they wore and their career in shirts, such as Sporting CP → Manchester
   United → Real Madrid.
+- **Player name** suggests the players you already have, so their shirts stay together on one
+  page, and fills in the number they usually wear (at that club if you have one, otherwise
+  their most common number). A number you type yourself is never changed.
 - **Zoom into photos**: click a jersey's photo to see it full screen. Scroll, pinch or
   double-click to zoom in, drag to look around, and swipe or use the arrow keys for the next
   photo.
