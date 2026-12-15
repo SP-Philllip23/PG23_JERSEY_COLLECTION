@@ -5,7 +5,7 @@ import { strFromU8, strToU8, unzipSync, zipSync, type Zippable } from 'fflate';
 import { z } from 'zod';
 import { UPLOADS_DIR } from './config.js';
 import * as store from './db.js';
-import { jerseySchema, wishSchema } from './validation.js';
+import { goalSchema, jerseySchema, memorySchema, wishSchema } from './validation.js';
 
 /*
  * A backup is a .zip holding backup.json (the user's jerseys, wishlist and name) plus every
@@ -49,7 +49,8 @@ export async function buildBackup(user: store.User): Promise<Uint8Array> {
       const added = await add(`photos/${fileOf(p.url)}`, fileOf(p.url));
       if (added) photos.push(added);
     }
-    jerseys.push({ ...jerseyFields(j), photos });
+    const memories = store.listMemories(j.id).map(({ id: _id, jerseyId: _j, createdAt: _c, ...m }) => m);
+    jerseys.push({ ...jerseyFields(j), photos, memories });
   }
 
   const avatar = user.avatarUrl
@@ -63,6 +64,7 @@ export async function buildBackup(user: store.User): Promise<Uint8Array> {
     profile: { name: user.name, avatar },
     jerseys,
     wishlist: store.listWishes(user.id).map(wishFields),
+    goals: store.listGoals(user.id).map(({ id: _id, createdAt: _c, ...g }) => g),
   };
   files['backup.json'] = strToU8(JSON.stringify(data, null, 2));
   return zipSync(files, { level: 6 });
@@ -74,6 +76,8 @@ const backupSchema = z.object({
   profile: z.object({ name: z.string().optional(), avatar: z.string().nullable().optional() }).optional(),
   jerseys: z.array(z.unknown()).max(MAX_ENTRIES),
   wishlist: z.array(z.unknown()).max(MAX_ENTRIES).optional(),
+  // Added later; older backups simply don't have them.
+  goals: z.array(z.unknown()).max(MAX_ENTRIES).optional(),
 });
 
 export type RestoreResult = {
@@ -81,6 +85,8 @@ export type RestoreResult = {
   jerseysSkipped: number;
   wishesAdded: number;
   wishesSkipped: number;
+  goalsAdded: number;
+  memoriesAdded: number;
   photosAdded: number;
   avatarRestored: boolean;
   problems: string[];
@@ -135,6 +141,8 @@ export async function restoreBackup(user: store.User, zip: Uint8Array): Promise<
     jerseysSkipped: 0,
     wishesAdded: 0,
     wishesSkipped: 0,
+    goalsAdded: 0,
+    memoriesAdded: 0,
     photosAdded: 0,
     avatarRestored: false,
     problems: [],
@@ -174,6 +182,25 @@ export async function restoreBackup(user: store.User, zip: Uint8Array): Promise<
     }
     if (saved.length) store.addPhotos(jersey.id, saved);
     result.photosAdded += saved.length;
+    const memories = Array.isArray((raw as { memories?: unknown }).memories)
+      ? (raw as { memories: unknown[] }).memories
+      : [];
+    for (const m of memories.slice(0, 200)) {
+      const memory = memorySchema.safeParse(m);
+      if (!memory.success) continue;
+      const d = memory.data;
+      store.createMemory(jersey.id, {
+        matchDate: d.matchDate,
+        opponent: d.opponent,
+        competition: d.competition ?? null,
+        venue: d.venue ?? null,
+        scoreFor: d.scoreFor ?? null,
+        scoreAgainst: d.scoreAgainst ?? null,
+        attended: d.attended,
+        note: d.note ?? null,
+      });
+      result.memoriesAdded++;
+    }
     result.jerseysAdded++;
   }
 
@@ -192,6 +219,20 @@ export async function restoreBackup(user: store.User, zip: Uint8Array): Promise<
     wished.add(key);
     store.createWish(user.id, item.data as store.WishInput);
     result.wishesAdded++;
+  }
+
+  const goalKey = (g: { club: string; kitType: string | null; fromYear: number; toYear: number }) =>
+    [g.club, g.kitType, g.fromYear, g.toYear].map((v) => norm(String(v ?? ''))).join('|');
+  const goals = new Set(store.listGoals(user.id).map(goalKey));
+  for (const raw of parsed.goals ?? []) {
+    const item = goalSchema.safeParse(raw);
+    if (!item.success) continue;
+    const d = item.data;
+    const goal = { club: d.club, kitType: d.kitType ?? null, fromYear: d.fromYear, toYear: d.toYear };
+    if (goals.has(goalKey(goal))) continue;
+    goals.add(goalKey(goal));
+    store.createGoal(user.id, { ...goal, title: d.title ?? `${d.club} shirts`, seasonStyle: d.seasonStyle });
+    result.goalsAdded++;
   }
 
   // The profile picture only comes back if the account doesn't have one now.

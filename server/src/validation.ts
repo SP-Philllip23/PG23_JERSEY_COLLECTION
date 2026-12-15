@@ -145,3 +145,38 @@ export const resetSchema = z.object({
   token: z.string().regex(/^[0-9a-f]{64}$/, 'This reset link is not valid.'),
   password: newPassword,
 });
+
+const year = z.number().int().min(1860, 'Use a year from 1860').max(2100, 'Use a year up to 2100');
+
+export const goalSchema = z
+  .object({
+    title: text(80),
+    club: z.string().trim().min(1, 'Club is required').max(80),
+    kitType: text(40),
+    fromYear: year,
+    toYear: year,
+    seasonStyle: z.enum(['club', 'year']),
+  })
+  .refine((g) => g.toYear >= g.fromYear, { message: 'The last season must come after the first', path: ['toYear'] })
+  .refine((g) => g.toYear - g.fromYear <= 80, { message: 'A goal can cover at most 80 seasons', path: ['toYear'] });
+
+const goalsScored = z.number().int().min(0).max(99).nullable().optional();
+
+export const memorySchema = z
+  .object({
+    matchDate: z
+      .string()
+      .regex(/^\d{4}-\d{2}-\d{2}$/, 'Choose the match date')
+      .refine((d) => !Number.isNaN(Date.parse(d)), 'Choose a real date'),
+    opponent: z.string().trim().min(1, 'Who was the opponent?').max(80),
+    competition: text(80),
+    venue: text(80),
+    scoreFor: goalsScored,
+    scoreAgainst: goalsScored,
+    attended: z.boolean(),
+    note: text(1000),
+  })
+  .refine((m) => (m.scoreFor == null) === (m.scoreAgainst == null), {
+    message: 'Fill in both sides of the score, or leave both empty',
+    path: ['scoreAgainst'],
+  });

@@ -7,6 +7,7 @@ import {
   Search,
   SlidersHorizontal,
   Star,
+  Target,
   Trash2,
   X,
 } from 'lucide-react';
@@ -155,6 +156,9 @@ export function GalleryPage({ scope }: { scope: JerseyScope }) {
                 <>
                   <Link to="/stats" className="btn-ghost !py-2">
                     <ChartColumn size={16} /> Stats
+                  </Link>
+                  <Link to="/goals" className="btn-ghost !py-2">
+                    <Target size={16} /> Goals
                   </Link>
                   <Link to="/import" className="btn-ghost !py-2">
                     <FileSpreadsheet size={16} /> Import

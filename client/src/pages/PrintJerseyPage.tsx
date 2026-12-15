@@ -1,9 +1,12 @@
 import { Printer, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
+import { api } from '../lib/api';
 import { useParams, useSearchParams } from 'react-router';
 import { JerseyArt } from '../components/JerseyArt';
 import { useAuth } from '../lib/auth';
 import { formatDate, formatMoney } from '../lib/format';
+import { matchResult } from '../lib/memories';
+import type { Memory } from '../lib/types';
 import { useJersey } from '../lib/useJerseys';
 
 /**
@@ -17,6 +20,11 @@ export function PrintJerseyPage() {
   const { jersey, error } = useJersey(id);
   const { user, ready } = useAuth();
   const [imageReady, setImageReady] = useState(false);
+  const [memories, setMemories] = useState<Memory[] | null>(null);
+
+  useEffect(() => {
+    api.listMemories(id).then(setMemories, () => setMemories([]));
+  }, [id]);
   const printed = useRef(false);
 
   const cover = jersey?.photos[0];
@@ -27,12 +35,12 @@ export function PrintJerseyPage() {
 
   // Wait for the photo (and for login, which decides whether prices show) before printing.
   useEffect(() => {
-    if (!jersey || !ready || printed.current || params.has('noprint')) return;
+    if (!jersey || !ready || !memories || printed.current || params.has('noprint')) return;
     if (cover && !imageReady) return;
     printed.current = true;
     const t = setTimeout(() => window.print(), 300);
     return () => clearTimeout(t);
-  }, [jersey, ready, cover, imageReady, params]);
+  }, [jersey, ready, memories, cover, imageReady, params]);
 
   if (error) return <p className="p-10 text-center">{error}</p>;
   if (!jersey) return <p className="p-10 text-center text-[#555]">Loading…</p>;
@@ -138,6 +146,35 @@ export function PrintJerseyPage() {
           <section className="mt-8">
             <h2 className="font-display text-sm font-bold uppercase tracking-[0.2em]">The story</h2>
             <p className="mt-2 whitespace-pre-line text-sm leading-relaxed">{jersey.notes}</p>
+          </section>
+        )}
+
+        {memories && memories.length > 0 && (
+          <section className="mt-8">
+            <h2 className="font-display text-sm font-bold uppercase tracking-[0.2em]">Matchday memories</h2>
+            <table className="mt-2 w-full text-left text-sm">
+              <tbody>
+                {memories.map((m) => {
+                  const r = matchResult(m);
+                  return (
+                    <tr key={m.id} className="border-b border-[#e3e3e3] align-top">
+                      <td className="w-28 py-1.5 pr-3 text-[#555]">{formatDate(m.matchDate)}</td>
+                      <td className="py-1.5 pr-3">
+                        <span className="font-semibold">vs {m.opponent}</span>
+                        {r && ` · ${r.word} ${m.scoreFor}–${m.scoreAgainst}`}
+                        {(m.competition || m.venue) && (
+                          <span className="text-[#555]"> · {[m.competition, m.venue].filter(Boolean).join(', ')}</span>
+                        )}
+                        {m.note && <div className="text-xs text-[#555]">{m.note}</div>}
+                      </td>
+                      <td className="w-24 py-1.5 text-right text-xs text-[#555]">
+                        {m.attended ? 'At the ground' : 'Watched'}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
           </section>
         )}
 

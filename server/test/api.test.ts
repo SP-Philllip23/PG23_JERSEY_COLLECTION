@@ -42,9 +42,12 @@ after(() => {
 });
 
 /** A browser-like client that keeps its login cookie. */
+const cookies = new WeakMap<object, () => string>();
+const cookieOf = async (c: object) => cookies.get(c)!();
+
 function client() {
   let cookie = '';
-  return async (method: string, url: string, body?: unknown) => {
+  const call = async (method: string, url: string, body?: unknown) => {
     const isForm = body instanceof FormData;
     const res = await fetch(base + url, {
       method,
@@ -65,6 +68,8 @@ function client() {
     }
     return { status: res.status, data };
   };
+  cookies.set(call, () => cookie);
+  return call;
 }
 
 const shirt = (extra: object = {}) => ({
@@ -288,5 +293,122 @@ describe('automatic backups', () => {
     const zips = readdirSync(backupDir).filter((f) => f.endsWith('.zip'));
     assert.equal(zips.length, 2);
     assert.equal(readdirSync(backupDir).some((f) => f.endsWith('.partial') || f.endsWith('.db')), false);
+  });
+});
+
+describe('collection goals', () => {
+  const goal = { title: '', club: 'Manchester United', kitType: 'Home', fromYear: 2000, toYear: 2024, seasonStyle: 'club' };
+  let id = 0;
+
+  test('need a login', async () => {
+    assert.equal((await anon('GET', '/goals')).status, 401);
+  });
+
+  test('an unnamed goal gets a name from what it covers', async () => {
+    const r = await alice('POST', '/goals', goal);
+    assert.equal(r.status, 201);
+    assert.equal(r.data.title, 'Manchester United home shirts');
+    assert.equal(r.data.kitType, 'Home');
+    id = r.data.id;
+  });
+
+  test('the season range is checked', async () => {
+    assert.equal((await alice('POST', '/goals', { ...goal, fromYear: 2024, toYear: 2000 })).status, 400);
+    assert.equal((await alice('POST', '/goals', { ...goal, fromYear: 1900, toYear: 2024 })).status, 400);
+    assert.equal((await alice('POST', '/goals', { ...goal, seasonStyle: 'decade' })).status, 400);
+  });
+
+  test('goals are private to each member', async () => {
+    assert.deepEqual((await bob('GET', '/goals')).data, []);
+    assert.equal((await bob('PUT', `/goals/${id}`, goal)).status, 404);
+    assert.equal((await bob('DELETE', `/goals/${id}`)).status, 404);
+  });
+
+  test('a goal can be changed, with "any kit"', async () => {
+    const r = await alice('PUT', `/goals/${id}`, { ...goal, title: 'Every United shirt', kitType: '' });
+    assert.equal(r.data.title, 'Every United shirt');
+    assert.equal(r.data.kitType, null);
+  });
+});
+
+describe('matchday memories', () => {
+  const memory = {
+    matchDate: '2008-05-21',
+    opponent: 'Chelsea',
+    competition: 'Champions League final',
+    venue: 'Luzhniki, Moscow',
+    scoreFor: 1,
+    scoreAgainst: 1,
+    attended: false,
+    note: 'Won on penalties',
+  };
+  let id = 0;
+
+  test('the owner can add one to their shirt', async () => {
+    const r = await alice('POST', `/jerseys/${alicesShirt}/memories`, memory);
+    assert.equal(r.status, 201);
+    assert.equal(r.data.opponent, 'Chelsea');
+    assert.equal(r.data.attended, false);
+    id = r.data.id;
+  });
+
+  test('nobody else can add, change or remove them', async () => {
+    assert.equal((await bob('POST', `/jerseys/${alicesShirt}/memories`, memory)).status, 404);
+    assert.equal((await bob('PUT', `/jerseys/${alicesShirt}/memories/${id}`, memory)).status, 404);
+    assert.equal((await bob('DELETE', `/jerseys/${alicesShirt}/memories/${id}`)).status, 404);
+    assert.equal((await anon('POST', `/jerseys/${alicesShirt}/memories`, memory)).status, 401);
+  });
+
+  test('dates and scores are checked', async () => {
+    const add = (m: object) => alice('POST', `/jerseys/${alicesShirt}/memories`, { ...memory, ...m });
+    assert.equal((await add({ matchDate: '21/05/2008' })).status, 400);
+    assert.equal((await add({ opponent: ' ' })).status, 400);
+    assert.equal((await add({ scoreAgainst: null })).status, 400, 'half a score');
+    assert.equal((await add({ scoreFor: -1 })).status, 400);
+  });
+
+  test('anyone who can see the shirt can read them, oldest match first', async () => {
+    await alice('POST', `/jerseys/${alicesShirt}/memories`, { ...memory, matchDate: '2007-08-12', opponent: 'Reading', scoreFor: 0, scoreAgainst: 0, note: null });
+    const r = await anon('GET', `/jerseys/${alicesShirt}/memories`);
+    assert.deepEqual(
+      r.data.map((m: { opponent: string }) => m.opponent),
+      ['Reading', 'Chelsea'],
+    );
+  });
+
+  test('the owner can edit and remove them', async () => {
+    const r = await alice('PUT', `/jerseys/${alicesShirt}/memories/${id}`, { ...memory, attended: true });
+    assert.equal(r.data.attended, true);
+    const list = await alice('GET', `/jerseys/${alicesShirt}/memories`);
+    const reading = list.data.find((m: { opponent: string }) => m.opponent === 'Reading');
+    assert.equal((await alice('DELETE', `/jerseys/${alicesShirt}/memories/${reading.id}`)).status, 204);
+    assert.equal((await alice('GET', `/jerseys/${alicesShirt}/memories`)).data.length, 1);
+  });
+
+  test('they are deleted with the shirt', async () => {
+    const j = await alice('POST', '/jerseys', shirt({ club: 'Sporting CP', season: '2002/03' }));
+    await alice('POST', `/jerseys/${j.data.id}/memories`, memory);
+    await alice('DELETE', `/jerseys/${j.data.id}`);
+    assert.equal((await anon('GET', `/jerseys/${j.data.id}/memories`)).status, 404);
+  });
+});
+
+describe('personal backup', () => {
+  test('carries goals and matchday memories to another account', async () => {
+    const res = await fetch(`${base}/backup`, { headers: { Cookie: await cookieOf(alice) } });
+    assert.equal(res.status, 200);
+    const zip = new Uint8Array(await res.arrayBuffer());
+    const form = new FormData();
+    form.append('backup', new Blob([zip], { type: 'application/zip' }), 'backup.zip');
+    const r = await carol('POST', '/restore', form);
+    assert.equal(r.status, 200);
+    assert.equal(r.data.goalsAdded, 1);
+    assert.equal(r.data.memoriesAdded, 1);
+    const goals = await carol('GET', '/goals');
+    assert.equal(goals.data[0].title, 'Every United shirt');
+    // Restoring the same backup again adds nothing twice.
+    const again = await carol('POST', '/restore', form);
+    assert.equal(again.data.goalsAdded, 0);
+    assert.equal(again.data.memoriesAdded, 0);
   });
 });

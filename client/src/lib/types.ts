@@ -98,6 +98,8 @@ export type RestoreResult = {
   jerseysSkipped: number;
   wishesAdded: number;
   wishesSkipped: number;
+  goalsAdded: number;
+  memoriesAdded: number;
   photosAdded: number;
   avatarRestored: boolean;
   problems: string[];
@@ -132,3 +134,37 @@ export type AutoBackupStatus = {
 };
 
 export type PublicCollection = PublicMember & { jerseys: Jersey[] };
+
+/** A target to collect towards, e.g. every United home shirt from 2000 to 2024. */
+export type Goal = {
+  id: number;
+  title: string;
+  club: string;
+  /** null means any kit counts. */
+  kitType: string | null;
+  fromYear: number;
+  toYear: number;
+  /** 'club': seasons like 2007/08. 'year': single years like 2016 (national teams). */
+  seasonStyle: 'club' | 'year';
+  createdAt: string;
+};
+
+export type GoalInput = Omit<Goal, 'id' | 'createdAt'>;
+
+/** A match a shirt was worn or watched at. */
+export type Memory = {
+  id: number;
+  jerseyId: number;
+  matchDate: string;
+  opponent: string;
+  competition: string | null;
+  venue: string | null;
+  scoreFor: number | null;
+  scoreAgainst: number | null;
+  /** true: at the ground. false: watched it. */
+  attended: boolean;
+  note: string | null;
+  createdAt: string;
+};
+
+export type MemoryInput = Omit<Memory, 'id' | 'jerseyId' | 'createdAt'>;

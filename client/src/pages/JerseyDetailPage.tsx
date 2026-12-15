@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { JerseyImage } from '../components/JerseyImage';
 import { LikeButton } from '../components/LikeButton';
+import { MatchdayMemories } from '../components/MatchdayMemories';
 import { ErrorState } from '../components/States';
 import { api } from '../lib/api';
 import { useAuth } from '../lib/auth';
@@ -206,6 +207,8 @@ export function JerseyDetailPage() {
               </p>
             </div>
           )}
+
+          <MatchdayMemories key={jersey.id} jersey={jersey} mine={mine} />
         </div>
       </div>
     </div>

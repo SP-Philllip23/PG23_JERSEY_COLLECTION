@@ -31,6 +31,7 @@ export function Layout() {
       ? ([
           ['/collection', 'My collection'],
           ['/wishlist', 'Wishlist'],
+          ['/goals', 'Goals'],
           ['/stats', 'Stats'],
         ] as [string, string][])
       : []),

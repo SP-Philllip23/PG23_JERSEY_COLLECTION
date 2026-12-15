@@ -25,9 +25,11 @@ import {
   changePasswordSchema,
   deleteAccountSchema,
   forgotSchema,
+  goalSchema,
   jerseyPatchSchema,
   jerseySchema,
   loginSchema,
+  memorySchema,
   profileSchema,
   publicProfileSchema,
   registerSchema,
@@ -570,6 +572,104 @@ async function like(req: Request, res: Response, liked: boolean) {
 }
 api.post('/jerseys/:id/like', requireUser, (req, res) => like(req, res, true));
 api.delete('/jerseys/:id/like', requireUser, (req, res) => like(req, res, false));
+
+/* ---------- Collection goals ---------- */
+
+const goalInput = (d: z.infer<typeof goalSchema>): store.GoalInput => ({
+  // An unnamed goal gets a name from what it covers, e.g. "Manchester United home shirts".
+  title: d.title ?? `${d.club}${d.kitType ? ` ${d.kitType.toLowerCase()}` : ''} shirts`,
+  club: d.club,
+  kitType: d.kitType ?? null,
+  fromYear: d.fromYear,
+  toYear: d.toYear,
+  seasonStyle: d.seasonStyle,
+});
+
+api.get('/goals', requireUser, (_req, res) => {
+  res.json(store.listGoals((res.locals.user as store.User).id));
+});
+
+api.post('/goals', requireUser, (req, res) => {
+  const parsed = goalSchema.safeParse(req.body);
+  if (!parsed.success) return badRequest(res, parsed.error);
+  const user = res.locals.user as store.User;
+  if (store.listGoals(user.id).length >= 50) {
+    res.status(400).json({ error: 'You can have up to 50 goals.' });
+    return;
+  }
+  res.status(201).json(store.createGoal(user.id, goalInput(parsed.data)));
+});
+
+api.put('/goals/:id', requireUser, (req, res) => {
+  const id = idParam(req, res);
+  if (!id) return;
+  const parsed = goalSchema.safeParse(req.body);
+  if (!parsed.success) return badRequest(res, parsed.error);
+  const goal = store.updateGoal((res.locals.user as store.User).id, id, goalInput(parsed.data));
+  if (!goal) res.status(404).json({ error: 'Goal not found' });
+  else res.json(goal);
+});
+
+api.delete('/goals/:id', requireUser, (req, res) => {
+  const id = idParam(req, res);
+  if (!id) return;
+  if (store.deleteGoal((res.locals.user as store.User).id, id)) res.status(204).end();
+  else res.status(404).json({ error: 'Goal not found' });
+});
+
+/* ---------- Matchday memories ---------- */
+
+const memoryInput = (d: z.infer<typeof memorySchema>): store.MemoryInput => ({
+  matchDate: d.matchDate,
+  opponent: d.opponent,
+  competition: d.competition ?? null,
+  venue: d.venue ?? null,
+  scoreFor: d.scoreFor ?? null,
+  scoreAgainst: d.scoreAgainst ?? null,
+  attended: d.attended,
+  note: d.note ?? null,
+});
+
+// Anyone who can open a jersey can read its memories; only its owner can change them.
+api.get('/jerseys/:id/memories', (req, res) => {
+  const id = idParam(req, res);
+  if (!id) return;
+  if (!store.getJersey(id)) {
+    res.status(404).json({ error: 'Jersey not found' });
+    return;
+  }
+  res.json(store.listMemories(id));
+});
+
+api.post('/jerseys/:id/memories', requireUser, (req, res) => {
+  const jersey = ownJersey(req, res);
+  if (!jersey) return;
+  const parsed = memorySchema.safeParse(req.body);
+  if (!parsed.success) return badRequest(res, parsed.error);
+  if (store.listMemories(jersey.id).length >= 200) {
+    res.status(400).json({ error: 'A shirt can have up to 200 memories.' });
+    return;
+  }
+  res.status(201).json(store.createMemory(jersey.id, memoryInput(parsed.data)));
+});
+
+api.put('/jerseys/:id/memories/:memoryId', requireUser, (req, res) => {
+  const jersey = ownJersey(req, res);
+  if (!jersey) return;
+  const memoryId = Number(req.params.memoryId);
+  const parsed = memorySchema.safeParse(req.body);
+  if (!parsed.success) return badRequest(res, parsed.error);
+  const memory = Number.isInteger(memoryId) && store.updateMemory(jersey.id, memoryId, memoryInput(parsed.data));
+  if (!memory) res.status(404).json({ error: 'Memory not found' });
+  else res.json(memory);
+});
+
+api.delete('/jerseys/:id/memories/:memoryId', requireUser, (req, res) => {
+  const jersey = ownJersey(req, res);
+  if (!jersey) return;
+  if (store.deleteMemory(jersey.id, Number(req.params.memoryId))) res.status(204).end();
+  else res.status(404).json({ error: 'Memory not found' });
+});
 
 /* ---------- Automatic backups (site owner) ---------- */
 

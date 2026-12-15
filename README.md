@@ -105,6 +105,12 @@ The installed app needs `npm start` running to add or edit jerseys.
   shows the most-liked shirts.
 - **Export**: in **My collection**, **Export** downloads your whole collection as a CSV file
   that opens in Excel (and can be imported again).
+- **Collection goals**: on **Goals**, pick a club, a kit (or any kit) and a run of seasons,
+  such as every United home shirt from 2000/01 to 2024/25. Each goal shows how many seasons
+  you have, and which are missing; one tap adds a missing season to your wishlist.
+- **Matchday memories**: on any of your jerseys, **Add a match** records a game you wore it
+  to or watched it in: date, opponent, competition, ground, score and what you remember.
+  They show as a timeline on the jersey and on its print card, and are kept in backups.
 - **Print card**: on any jersey, **Print card** opens a one-page sheet with its photo and
   details, for a display frame or insurance records.
 - **Photos are shrunk automatically** before upload (to 2000 pixels on the long side), so

@@ -1,5 +1,6 @@
 import { X } from 'lucide-react';
 import { useEffect, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 
 /** A centred dialog over a dimmed page. Esc or clicking outside closes it (unless locked). */
 export function Modal({ title, subtitle, onClose, locked = false, wide = false, children }: {
@@ -22,7 +23,8 @@ export function Modal({ title, subtitle, onClose, locked = false, wide = false, 
     };
   }, [locked, onClose]);
 
-  return (
+  // Rendered at the end of <body>, so cards with blur or transform effects can't trap it.
+  return createPortal(
     <div
       className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-black/70 p-4 backdrop-blur-sm sm:items-center"
       onPointerDown={(e) => e.target === e.currentTarget && !locked && onClose()}
@@ -52,6 +54,7 @@ export function Modal({ title, subtitle, onClose, locked = false, wide = false, 
         </div>
         <div className="mt-5">{children}</div>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }

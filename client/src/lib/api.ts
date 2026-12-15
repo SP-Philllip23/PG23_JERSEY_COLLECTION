@@ -1,8 +1,12 @@
 import { shrinkPhoto } from './image';
 import type {
   AutoBackupStatus,
+  Goal,
+  GoalInput,
   ImportResult,
   Jersey,
+  Memory,
+  MemoryInput,
   PopularJersey,
   PublicCollection,
   PublicMember,
@@ -109,6 +113,19 @@ export const api = {
       method: liked ? 'POST' : 'DELETE',
     }),
   popular: () => request<PopularJersey[]>('/api/popular'),
+  listMemories: (jerseyId: number) => request<Memory[]>(`/api/jerseys/${jerseyId}/memories`),
+  createMemory: (jerseyId: number, data: MemoryInput) =>
+    request<Memory>(`/api/jerseys/${jerseyId}/memories`, { method: 'POST', body: json(data) }),
+  updateMemory: (jerseyId: number, id: number, data: MemoryInput) =>
+    request<Memory>(`/api/jerseys/${jerseyId}/memories/${id}`, { method: 'PUT', body: json(data) }),
+  deleteMemory: (jerseyId: number, id: number) =>
+    request<void>(`/api/jerseys/${jerseyId}/memories/${id}`, { method: 'DELETE' }),
+
+  listGoals: () => request<Goal[]>('/api/goals'),
+  createGoal: (data: GoalInput) => request<Goal>('/api/goals', { method: 'POST', body: json(data) }),
+  updateGoal: (id: number, data: GoalInput) =>
+    request<Goal>(`/api/goals/${id}`, { method: 'PUT', body: json(data) }),
+  deleteGoal: (id: number) => request<void>(`/api/goals/${id}`, { method: 'DELETE' }),
   deletePhoto: (id: number, photoId: number) =>
     request<Jersey>(`/api/jerseys/${id}/photos/${photoId}`, { method: 'DELETE' }),
   makeCover: (id: number, photoId: number) =>

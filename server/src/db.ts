@@ -143,6 +143,36 @@ db.exec(`
     PRIMARY KEY (user_id, jersey_id)
   );
   CREATE INDEX IF NOT EXISTS idx_likes_jersey ON likes(jersey_id);
+
+  -- A target to collect towards, e.g. every Manchester United home shirt from 2000 to 2024.
+  CREATE TABLE IF NOT EXISTS goals (
+    id           INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id      INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    title        TEXT NOT NULL,
+    club         TEXT NOT NULL,
+    kit_type     TEXT,                          -- NULL means any kit
+    from_year    INTEGER NOT NULL,
+    to_year      INTEGER NOT NULL,
+    season_style TEXT NOT NULL DEFAULT 'club',  -- 'club' = 2007/08, 'year' = 2016
+    created_at   TEXT NOT NULL DEFAULT (datetime('now'))
+  );
+  CREATE INDEX IF NOT EXISTS idx_goals_user ON goals(user_id);
+
+  -- Matches a shirt was worn or watched at.
+  CREATE TABLE IF NOT EXISTS memories (
+    id            INTEGER PRIMARY KEY AUTOINCREMENT,
+    jersey_id     INTEGER NOT NULL REFERENCES jerseys(id) ON DELETE CASCADE,
+    match_date    TEXT NOT NULL,
+    opponent      TEXT NOT NULL,
+    competition   TEXT,
+    venue         TEXT,
+    score_for     INTEGER,
+    score_against INTEGER,
+    attended      INTEGER NOT NULL DEFAULT 0,
+    note          TEXT,
+    created_at    TEXT NOT NULL DEFAULT (datetime('now'))
+  );
+  CREATE INDEX IF NOT EXISTS idx_memories_jersey ON memories(jersey_id, match_date);
 `);
 
 type JerseyRow = {
@@ -822,4 +852,183 @@ export function mostLiked(limit = 8): { jersey: Jersey; owner: { name: string; h
     const jersey = getJersey(r.id);
     return jersey ? [{ jersey, owner: { name: r.name, handle: r.handle } }] : [];
   });
+}
+
+/* ---------- Collection goals ---------- */
+
+type GoalRow = {
+  id: number;
+  user_id: number;
+  title: string;
+  club: string;
+  kit_type: string | null;
+  from_year: number;
+  to_year: number;
+  season_style: string;
+  created_at: string;
+};
+
+export type Goal = {
+  id: number;
+  title: string;
+  club: string;
+  /** null means any kit counts. */
+  kitType: string | null;
+  fromYear: number;
+  toYear: number;
+  seasonStyle: 'club' | 'year';
+  createdAt: string;
+};
+
+export type GoalInput = Omit<Goal, 'id' | 'createdAt'>;
+
+const toGoal = (r: GoalRow): Goal => ({
+  id: r.id,
+  title: r.title,
+  club: r.club,
+  kitType: r.kit_type,
+  fromYear: r.from_year,
+  toYear: r.to_year,
+  seasonStyle: r.season_style === 'year' ? 'year' : 'club',
+  createdAt: r.created_at,
+});
+
+const goalParams = (g: GoalInput) => ({
+  title: g.title,
+  club: g.club,
+  kit_type: g.kitType,
+  from_year: g.fromYear,
+  to_year: g.toYear,
+  season_style: g.seasonStyle,
+});
+
+export function listGoals(userId: number): Goal[] {
+  return (
+    db.prepare('SELECT * FROM goals WHERE user_id = ? ORDER BY created_at, id').all(userId) as unknown as GoalRow[]
+  ).map(toGoal);
+}
+
+export function getGoal(userId: number, id: number): Goal | undefined {
+  const row = db.prepare('SELECT * FROM goals WHERE id = ? AND user_id = ?').get(id, userId) as GoalRow | undefined;
+  return row ? toGoal(row) : undefined;
+}
+
+export function createGoal(userId: number, g: GoalInput): Goal {
+  const info = db
+    .prepare(
+      `INSERT INTO goals (user_id, title, club, kit_type, from_year, to_year, season_style)
+       VALUES (@user_id, @title, @club, @kit_type, @from_year, @to_year, @season_style)`,
+    )
+    .run({ ...goalParams(g), user_id: userId });
+  return getGoal(userId, Number(info.lastInsertRowid))!;
+}
+
+export function updateGoal(userId: number, id: number, g: GoalInput): Goal | undefined {
+  db.prepare(
+    `UPDATE goals SET title = @title, club = @club, kit_type = @kit_type, from_year = @from_year,
+     to_year = @to_year, season_style = @season_style WHERE id = @id AND user_id = @user_id`,
+  ).run({ ...goalParams(g), id, user_id: userId });
+  return getGoal(userId, id);
+}
+
+export function deleteGoal(userId: number, id: number): boolean {
+  return Number(db.prepare('DELETE FROM goals WHERE id = ? AND user_id = ?').run(id, userId).changes) > 0;
+}
+
+/* ---------- Matchday memories ---------- */
+
+type MemoryRow = {
+  id: number;
+  jersey_id: number;
+  match_date: string;
+  opponent: string;
+  competition: string | null;
+  venue: string | null;
+  score_for: number | null;
+  score_against: number | null;
+  attended: number;
+  note: string | null;
+  created_at: string;
+};
+
+export type Memory = {
+  id: number;
+  jerseyId: number;
+  matchDate: string;
+  opponent: string;
+  competition: string | null;
+  venue: string | null;
+  /** Goals for the shirt's team, and against it. */
+  scoreFor: number | null;
+  scoreAgainst: number | null;
+  /** true: was at the ground; false: watched it. */
+  attended: boolean;
+  note: string | null;
+  createdAt: string;
+};
+
+export type MemoryInput = Omit<Memory, 'id' | 'jerseyId' | 'createdAt'>;
+
+const toMemory = (r: MemoryRow): Memory => ({
+  id: r.id,
+  jerseyId: r.jersey_id,
+  matchDate: r.match_date,
+  opponent: r.opponent,
+  competition: r.competition,
+  venue: r.venue,
+  scoreFor: r.score_for,
+  scoreAgainst: r.score_against,
+  attended: r.attended === 1,
+  note: r.note,
+  createdAt: r.created_at,
+});
+
+const memoryParams = (m: MemoryInput) => ({
+  match_date: m.matchDate,
+  opponent: m.opponent,
+  competition: m.competition,
+  venue: m.venue,
+  score_for: m.scoreFor,
+  score_against: m.scoreAgainst,
+  attended: m.attended ? 1 : 0,
+  note: m.note,
+});
+
+/** A jersey's memories, oldest match first. */
+export function listMemories(jerseyId: number): Memory[] {
+  return (
+    db
+      .prepare('SELECT * FROM memories WHERE jersey_id = ? ORDER BY match_date, id')
+      .all(jerseyId) as unknown as MemoryRow[]
+  ).map(toMemory);
+}
+
+export function getMemory(jerseyId: number, id: number): Memory | undefined {
+  const row = db.prepare('SELECT * FROM memories WHERE id = ? AND jersey_id = ?').get(id, jerseyId) as
+    | MemoryRow
+    | undefined;
+  return row ? toMemory(row) : undefined;
+}
+
+export function createMemory(jerseyId: number, m: MemoryInput): Memory {
+  const info = db
+    .prepare(
+      `INSERT INTO memories (jersey_id, match_date, opponent, competition, venue, score_for, score_against, attended, note)
+       VALUES (@jersey_id, @match_date, @opponent, @competition, @venue, @score_for, @score_against, @attended, @note)`,
+    )
+    .run({ ...memoryParams(m), jersey_id: jerseyId });
+  return getMemory(jerseyId, Number(info.lastInsertRowid))!;
+}
+
+export function updateMemory(jerseyId: number, id: number, m: MemoryInput): Memory | undefined {
+  db.prepare(
+    `UPDATE memories SET match_date = @match_date, opponent = @opponent, competition = @competition,
+     venue = @venue, score_for = @score_for, score_against = @score_against, attended = @attended,
+     note = @note WHERE id = @id AND jersey_id = @jersey_id`,
+  ).run({ ...memoryParams(m), id, jersey_id: jerseyId });
+  return getMemory(jerseyId, id);
+}
+
+export function deleteMemory(jerseyId: number, id: number): boolean {
+  return Number(db.prepare('DELETE FROM memories WHERE id = ? AND jersey_id = ?').run(id, jerseyId).changes) > 0;
 }

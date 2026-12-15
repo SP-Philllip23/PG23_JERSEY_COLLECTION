@@ -18,7 +18,7 @@ export function LikeButton({ jersey, variant = 'card' }: { jersey: Jersey; varia
   const own = !!user && jersey.userId === user.id;
 
   // Your own shirt: only worth showing once someone has liked it.
-  if (own && variant === 'card' && state.likes === 0) return null;
+  if (own && state.likes === 0) return null;
 
   const toggle = async (e: MouseEvent) => {
     e.preventDefault(); // the card around it is a link

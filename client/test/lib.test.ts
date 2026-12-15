@@ -3,10 +3,12 @@ import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import { parseCsv, toCsv } from '../src/lib/csv';
 import { findSameShirt } from '../src/lib/format';
+import { goalProgress, seasonLabel } from '../src/lib/goals';
 import { fitWithin } from '../src/lib/image';
+import { matchResult, memorySummary } from '../src/lib/memories';
 import { jerseysToRows, mapHeaders, rowsToJerseys, TEMPLATE } from '../src/lib/importRows';
 import { collectionInsights } from '../src/lib/stats';
-import type { Jersey, JerseyInput } from '../src/lib/types';
+import type { GoalInput, Jersey, JerseyInput, Memory, Wish } from '../src/lib/types';
 
 const input = (extra: Partial<JerseyInput> = {}): JerseyInput => ({
   club: 'Manchester United',
@@ -143,5 +145,102 @@ describe('photo shrinking', () => {
 
   test('never enlarges small photos', () => {
     assert.deepEqual(fitWithin(800, 600), { width: 800, height: 600 });
+  });
+});
+
+describe('collection goals', () => {
+  const goal: GoalInput = {
+    title: 'United home',
+    club: 'Manchester United',
+    kitType: 'Home',
+    fromYear: 2006,
+    toYear: 2009,
+    seasonStyle: 'club',
+  };
+  const wish = (season: string): Wish => ({
+    id: 1,
+    club: 'Manchester United',
+    season,
+    kitType: 'Home',
+    playerName: null,
+    playerNumber: null,
+    version: 'Replica',
+    size: null,
+    priority: 'Want',
+    budget: null,
+    link: null,
+    notes: null,
+    primaryColor: '#da291c',
+    secondaryColor: '#ffffff',
+    createdAt: '',
+    updatedAt: '',
+  });
+
+  test('writes seasons the way the goal asks', () => {
+    assert.equal(seasonLabel(2007, 'club'), '2007/08');
+    assert.equal(seasonLabel(1999, 'club'), '1999/00');
+    assert.equal(seasonLabel(2016, 'year'), '2016');
+  });
+
+  test('counts matching shirts, ignoring other clubs and kits', () => {
+    const p = goalProgress(
+      goal,
+      [
+        jersey({ club: 'manchester united', season: '2007/08', kitType: 'Home' }),
+        jersey({ club: 'Manchester United', season: '2007-08', kitType: 'Home' }), // a second copy
+        jersey({ club: 'Manchester United', season: '2008/09', kitType: 'Away' }), // wrong kit
+        jersey({ club: 'Real Madrid', season: '2006/07', kitType: 'Home' }), // wrong club
+      ],
+      [wish('2009/10')],
+    );
+    assert.deepEqual(
+      p.slots.map((s) => s.label),
+      ['2006/07', '2007/08', '2008/09', '2009/10'],
+    );
+    assert.equal(p.have, 1);
+    assert.equal(p.total, 4);
+    assert.equal(p.percent, 25);
+    assert.equal(p.slots[1].owned.length, 2);
+    assert.equal(p.slots[3].wish?.season, '2009/10');
+    assert.deepEqual(
+      p.missing.map((s) => s.year),
+      [2006, 2008, 2009],
+    );
+  });
+
+  test('"any kit" counts every kit', () => {
+    const p = goalProgress({ ...goal, kitType: null }, [jersey({ season: '2008/09', kitType: 'Away' })]);
+    assert.equal(p.have, 1);
+  });
+});
+
+describe('matchday memories', () => {
+  const m = (scoreFor: number | null, scoreAgainst: number | null, attended = true): Memory => ({
+    id: 1,
+    jerseyId: 1,
+    matchDate: '2008-05-21',
+    opponent: 'Chelsea',
+    competition: null,
+    venue: null,
+    scoreFor,
+    scoreAgainst,
+    attended,
+    note: null,
+    createdAt: '',
+  });
+
+  test('reads the result from the shirt’s side', () => {
+    assert.equal(matchResult(m(3, 1))?.code, 'W');
+    assert.equal(matchResult(m(1, 1))?.code, 'D');
+    assert.equal(matchResult(m(0, 2))?.code, 'L');
+    assert.equal(matchResult(m(null, null)), null);
+  });
+
+  test('sums up a shirt’s matches', () => {
+    assert.equal(
+      memorySummary([m(3, 1), m(2, 0, false), m(1, 1), m(null, null)]),
+      '4 matches · 3 at the ground · won 2, drew 1',
+    );
+    assert.equal(memorySummary([m(null, null, false)]), '1 match');
   });
 });

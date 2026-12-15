@@ -5,7 +5,7 @@ import { api } from '../lib/api';
 import type { RestoreResult } from '../lib/types';
 import { FormError } from './AuthShell';
 
-const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
+const plural = (n: number, word: string, many = `${word}s`) => `${n} ${n === 1 ? word : many}`;
 
 /** Download a .zip of everything, or add a backup's contents back into the account. */
 export function BackupCard({ onRestored }: { onRestored: () => void }) {
@@ -63,9 +63,13 @@ export function BackupCard({ onRestored }: { onRestored: () => void }) {
                   `, ${result.jerseysSkipped} already in your collection`}
               </li>
               <li>
-                {plural(result.wishesAdded, 'wish')} added to your wishlist
+                {plural(result.wishesAdded, 'wish', 'wishes')} added to your wishlist
                 {result.wishesSkipped > 0 && `, ${result.wishesSkipped} already there`}
               </li>
+              {result.memoriesAdded > 0 && (
+                <li>{plural(result.memoriesAdded, 'matchday memory', 'matchday memories')} added</li>
+              )}
+              {result.goalsAdded > 0 && <li>{plural(result.goalsAdded, 'collection goal')} added</li>}
               {result.avatarRestored && <li>Profile picture restored</li>}
               {result.problems.slice(0, 5).map((p) => (
                 <li key={p} className="text-gold-400">
