@@ -5,6 +5,7 @@ import { parseCsv, toCsv } from '../src/lib/csv';
 import { findSameShirt } from '../src/lib/format';
 import { goalProgress, seasonLabel } from '../src/lib/goals';
 import { fitWithin, isHeicFile, isHeicHeader } from '../src/lib/image';
+import { pickKitColors, TOP_LEAGUES } from '../src/lib/kitColors';
 import { matchResult, memorySummary } from '../src/lib/memories';
 import { jerseysToRows, mapHeaders, rowsToJerseys, TEMPLATE } from '../src/lib/importRows';
 import { collectionInsights } from '../src/lib/stats';
@@ -177,6 +178,51 @@ describe('iPhone HEIC photos', () => {
     assert.equal(await isHeicFile(new Blob([ftyp('heic', 'mif1')])), true);
     assert.equal(await isHeicFile(new Blob([], { type: 'image/heic' })), true);
     assert.equal(await isHeicFile(new Blob([ftyp('avif', 'mif1')])), false);
+  });
+});
+
+/** A test "photo": background colour, a shirt-coloured block in the middle, and a stripe. */
+function photo(bg: number[], shirt: number[], stripe: number[] | null, w = 60, h = 80) {
+  const data = new Uint8ClampedArray(w * h * 4);
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const inShirt = x >= w * 0.15 && x < w * 0.85 && y >= h * 0.1 && y < h * 0.9;
+      const inStripe = stripe && inShirt && x >= w * 0.45 && x < w * 0.55;
+      // a little noise and shade, like a real photo
+      const shade = ((x * 7 + y * 13) % 11) - 5;
+      const c = inStripe ? stripe : inShirt ? shirt : bg;
+      data.set([c[0] + shade, c[1] + shade, c[2] + shade, 255], (y * w + x) * 4);
+    }
+  }
+  return { data, w, h };
+}
+
+describe('shirt colours from a photo', () => {
+  test('finds the shirt and its stripe, not the background', () => {
+    const p = photo([235, 235, 232], [200, 20, 40], [250, 250, 250]);
+    assert.deepEqual(pickKitColors(p.data, p.w, p.h), { primary: '#c81428', secondary: '#ffffff' });
+  });
+
+  test('keeps a white logo on a shirt photographed on white', () => {
+    const p = photo([255, 255, 255], [3, 70, 140], [220, 228, 234]);
+    assert.deepEqual(pickKitColors(p.data, p.w, p.h), { primary: '#03468c', secondary: '#ffffff' });
+  });
+
+  test('works when the background is a colour too', () => {
+    const p = photo([30, 140, 60], [20, 40, 110], [240, 210, 0]);
+    assert.deepEqual(pickKitColors(p.data, p.w, p.h), { primary: '#14286e', secondary: '#f0d201' });
+  });
+
+  test('a close-up that fills the photo still gives its colour', () => {
+    const p = photo([108, 171, 221], [108, 171, 221], null);
+    assert.deepEqual(pickKitColors(p.data, p.w, p.h), { primary: '#6cabdd', secondary: '#1f3b73' });
+  });
+
+  test('offers the six top leagues', () => {
+    assert.deepEqual(
+      TOP_LEAGUES.map((l) => l.name),
+      ['Premier League', 'La Liga', 'Serie A', 'Bundesliga', 'Ligue 1', 'Liga Portugal'],
+    );
   });
 });
 

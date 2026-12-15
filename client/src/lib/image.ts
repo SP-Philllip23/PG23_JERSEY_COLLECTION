@@ -1,3 +1,5 @@
+import { pickKitColors } from './kitColors';
+
 /** Decodes a photo file, turned the right way up if it came from a phone camera. */
 export async function loadImage(file: File): Promise<ImageBitmap> {
   const usable = await toUsableImage(file);
@@ -99,4 +101,32 @@ export async function shrinkPhoto(file: File): Promise<File> {
   if (!blob || blob.size >= file.size) return file;
   const name = file.name.replace(/\.[^.]+$/, '') + '.jpg';
   return new File([blob], name, { type: 'image/jpeg', lastModified: file.lastModified });
+}
+
+/* ---------- shirt colours from a photo ---------- */
+
+/**
+ * Reads a shirt's main and second colour from a photo (a picked file or a saved photo's
+ * URL). Returns null if the photo can't be read.
+ */
+export async function colorsFromPhoto(
+  source: File | string,
+): Promise<{ primary: string; secondary: string } | null> {
+  try {
+    const file =
+      typeof source === 'string'
+        ? new File([await (await fetch(source)).blob()], 'photo')
+        : source;
+    const bitmap = await loadImage(file);
+    const { width, height } = fitWithin(bitmap.width, bitmap.height, 120);
+    const canvas = document.createElement('canvas');
+    canvas.width = width;
+    canvas.height = height;
+    const ctx = canvas.getContext('2d', { willReadFrequently: true })!;
+    ctx.drawImage(bitmap, 0, 0, width, height);
+    bitmap.close();
+    return pickKitColors(ctx.getImageData(0, 0, width, height).data, width, height);
+  } catch {
+    return null;
+  }
 }

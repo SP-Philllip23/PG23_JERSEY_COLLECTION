@@ -78,6 +78,11 @@ The installed app needs `npm start` running to add or edit jerseys.
   works with an App Password), the link is printed in the terminal where the app runs.
 - **Add a jersey**: only club and season are required. Add as many photos as you like; the
   first one is the cover (use the star on a photo to make it the cover).
+- **League**: pick one of the top six leagues (Premier League, La Liga, Serie A, Bundesliga,
+  Ligue 1, Liga Portugal) or leagues you've used before, or just type any other league.
+- **Colours from the photo**: add the first photo and the shirt's main and second colour are
+  read from it (the backdrop is ignored). **Undo** puts the old ones back, and you can also
+  choose from common kit colours or any custom colour.
 - **No photo yet?** The app draws the shirt in the colours you pick, with the player's name
   and number.
 - **Search** looks through club, player, number, season, league, competition, manufacturer,

@@ -1,13 +1,16 @@
-import { ArrowLeft, ImagePlus, LoaderCircle, Star, Trash2, X } from 'lucide-react';
+import { ArrowLeft, ImagePlus, LoaderCircle, Pipette, Star, Trash2, Undo2, X } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { Link, Navigate, useNavigate, useParams, useSearchParams } from 'react-router';
+import { ColorField } from '../components/ColorField';
+import { Combobox, type ComboOption } from '../components/Combobox';
 import { DuplicateWarning } from '../components/DuplicateWarning';
 import { JerseyArt } from '../components/JerseyArt';
 import { ErrorState } from '../components/States';
 import { api } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import { findSameShirt } from '../lib/format';
-import { IMAGE_ACCEPT, toUsableImage } from '../lib/image';
+import { colorsFromPhoto, IMAGE_ACCEPT, toUsableImage } from '../lib/image';
+import { TOP_LEAGUES } from '../lib/kitColors';
 import { useJerseys } from '../lib/useJerseys';
 import {
   CONDITIONS,
@@ -50,19 +53,31 @@ function fromJersey(j: Jersey): JerseyInput {
   return out;
 }
 
-function Field({ label, children, hint }: { label: string; children: ReactNode; hint?: string }) {
+function Field({
+  label,
+  children,
+  hint,
+  group,
+}: {
+  label: string;
+  children: ReactNode;
+  hint?: string;
+  /** For controls that hold their own buttons and inputs (a <label> can't wrap those). */
+  group?: boolean;
+}) {
+  const Tag = group ? 'div' : 'label';
   return (
-    <label className="block">
+    <Tag className="block" {...(group ? { role: 'group', 'aria-label': label } : {})}>
       <span className="label">{label}</span>
       {children}
       {hint && <span className="mt-1 block text-xs text-ink-400">{hint}</span>}
-    </label>
+    </Tag>
   );
 }
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <fieldset className="card p-5 sm:p-6">
+    <fieldset className="card relative p-5 has-[[aria-expanded=true]]:z-20 sm:p-6">
       <legend className="display float-left mb-4 w-full text-xl">{title}</legend>
       <div className="clear-both grid gap-4 sm:grid-cols-2">{children}</div>
     </fieldset>
@@ -88,6 +103,11 @@ export function JerseyFormPage() {
   const [saving, setSaving] = useState(false);
   /** iPhone photos still being converted to JPEG. */
   const [converting, setConverting] = useState(0);
+  /** Set once the colours are chosen by hand, so a new photo doesn't overwrite them. */
+  const [colorsTouched, setColorsTouched] = useState(false);
+  /** The colours from before they were read from a photo, for Undo. */
+  const [beforePhotoColors, setBeforePhotoColors] = useState<[string, string] | null>(null);
+  const [readingColors, setReadingColors] = useState(false);
   const fileInput = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -139,6 +159,18 @@ export function JerseyFormPage() {
     };
   }, [jerseys]);
 
+  // The top leagues first, then any other league already used in this collection.
+  const leagueOptions = useMemo<ComboOption[]>(() => {
+    const top = new Set(TOP_LEAGUES.map((l) => l.name.toLowerCase()));
+    return [
+      ...TOP_LEAGUES.map((l) => ({ value: l.name, detail: l.country, group: 'Top leagues' })),
+      ...suggestions.leagues
+        .filter((l) => !top.has(l.toLowerCase()))
+        .sort((a, b) => a.localeCompare(b))
+        .map((l) => ({ value: l, group: 'Your other leagues' })),
+    ];
+  }, [suggestions.leagues]);
+
   if (ready && !user) {
     return <Navigate to={`/login?next=${encodeURIComponent(location.pathname)}`} replace />;
   }
@@ -174,6 +206,28 @@ export function JerseyFormPage() {
       setSaving(false);
     }
   };
+
+  const setColor = (key: 'primaryColor' | 'secondaryColor', hex: string) => {
+    set(key, hex);
+    setColorsTouched(true);
+    setBeforePhotoColors(null);
+  };
+
+  /** Sets the main and second colour from a photo (a new file or a saved photo's URL). */
+  const colorsFrom = async (photo: File | string, quiet: boolean) => {
+    setReadingColors(true);
+    const found = await colorsFromPhoto(photo);
+    setReadingColors(false);
+    if (!found) {
+      if (!quiet) setError('Couldn’t read the colours from that photo. Pick them below instead.');
+      return;
+    }
+    setForm((f) => {
+      setBeforePhotoColors([f.primaryColor, f.secondaryColor]);
+      return { ...f, primaryColor: found.primary, secondaryColor: found.secondary };
+    });
+  };
+  const coverPhoto: File | string | undefined = existing?.photos[0]?.url ?? newFiles[0];
 
   const photoAction = async (action: () => Promise<Jersey>) => {
     try {
@@ -249,7 +303,14 @@ export function JerseyFormPage() {
           </select>
         </Field>
         <Field label="League">
-          <input className="field" list="leagues" maxLength={80} {...text('league')} />
+          <Combobox
+            value={form.league ?? ''}
+            onChange={(v) => set('league', v)}
+            options={leagueOptions}
+            maxLength={80}
+            placeholder="Pick or type a league"
+            footer="Not in the list? Just type it."
+          />
         </Field>
         <Field label="Competition" hint="If it’s a cup or tournament shirt">
           <input className="field" list="competitions" maxLength={80} {...text('competition')} />
@@ -260,23 +321,55 @@ export function JerseyFormPage() {
         <Field label="Sponsor">
           <input className="field" maxLength={60} {...text('sponsor')} />
         </Field>
-        <div className="grid grid-cols-2 gap-4">
-          <Field label="Main colour">
-            <input
-              type="color"
-              className="field h-11 cursor-pointer !p-1"
-              value={form.primaryColor}
-              onChange={(e) => set('primaryColor', e.target.value)}
-            />
-          </Field>
-          <Field label="Second colour">
-            <input
-              type="color"
-              className="field h-11 cursor-pointer !p-1"
-              value={form.secondaryColor}
-              onChange={(e) => set('secondaryColor', e.target.value)}
-            />
-          </Field>
+        <div>
+          <div className="grid grid-cols-2 gap-4">
+            <Field label="Main colour" group>
+              <ColorField value={form.primaryColor} onChange={(v) => setColor('primaryColor', v)} />
+            </Field>
+            <Field label="Second colour" group>
+              <ColorField
+                value={form.secondaryColor}
+                onChange={(v) => setColor('secondaryColor', v)}
+                align="right"
+              />
+            </Field>
+          </div>
+          <div className="mt-1.5 flex min-h-5 items-center gap-1.5 text-xs text-ink-400" aria-live="polite">
+            {readingColors ? (
+              <>
+                <LoaderCircle size={13} className="animate-spin" /> Reading colours from your photo…
+              </>
+            ) : beforePhotoColors ? (
+              <>
+                <Pipette size={13} /> Picked from your photo.
+                <button
+                  type="button"
+                  className="inline-flex items-center gap-1 font-semibold text-pitch-400 hover:underline"
+                  onClick={() => {
+                    setForm((f) => ({
+                      ...f,
+                      primaryColor: beforePhotoColors[0],
+                      secondaryColor: beforePhotoColors[1],
+                    }));
+                    setBeforePhotoColors(null);
+                    setColorsTouched(true);
+                  }}
+                >
+                  <Undo2 size={12} /> Undo
+                </button>
+              </>
+            ) : coverPhoto ? (
+              <button
+                type="button"
+                className="inline-flex items-center gap-1.5 font-semibold text-pitch-400 hover:underline"
+                onClick={() => colorsFrom(coverPhoto, false)}
+              >
+                <Pipette size={13} /> Pick colours from the cover photo
+              </button>
+            ) : (
+              'Add a photo and the colours are picked for you.'
+            )}
+          </div>
         </div>
       </Section>
 
@@ -446,12 +539,19 @@ export function JerseyFormPage() {
           onChange={async (e) => {
             const picked = Array.from(e.target.files ?? []);
             e.target.value = '';
+            // The first photo of a shirt becomes its cover: read the colours from it, unless
+            // they were already chosen by hand.
+            let readColors = !colorsTouched && !existing?.photos.length && newFiles.length === 0;
             // iPhone (HEIC) photos become JPEGs first, so they can be previewed and uploaded.
             setConverting((n) => n + picked.length);
             for (const file of picked) {
               try {
                 const usable = await toUsableImage(file);
                 setNewFiles((files) => [...files, usable].slice(0, 12));
+                if (readColors) {
+                  readColors = false;
+                  void colorsFrom(usable, true);
+                }
               } catch (err) {
                 setError((err as Error).message);
               } finally {
@@ -464,11 +564,6 @@ export function JerseyFormPage() {
 
       <datalist id="clubs">
         {suggestions.clubs.map((v) => (
-          <option key={v} value={v} />
-        ))}
-      </datalist>
-      <datalist id="leagues">
-        {suggestions.leagues.map((v) => (
           <option key={v} value={v} />
         ))}
       </datalist>
