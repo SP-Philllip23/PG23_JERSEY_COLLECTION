@@ -176,6 +176,9 @@ server/                 API and database
 | `npm run typecheck` | Checks the TypeScript code for errors |
 | `npm test` | Runs the automated tests (uses a temporary folder, never your real data) |
 
+The same checks run on GitHub every time code is pushed (see the **Actions** tab, and
+`.github/workflows/test.yml`). If one fails, GitHub emails you and marks the commit with a red ✗.
+
 ### Jersey fields
 
 Club, season, kit type (home, away, third, fourth, goalkeeper, special edition, retro,
