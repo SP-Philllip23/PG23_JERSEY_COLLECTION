@@ -5,8 +5,10 @@ import express, { type NextFunction, type Request, type Response } from 'express
 import {
   CLIENT_DIST,
   DATA_DIR,
+  EMAIL_ENABLED,
   IS_PROD,
   PORT,
+  SMTP,
   UPLOADS_DIR,
   USING_RANDOM_SECRET,
 } from './config.js';
@@ -62,6 +64,11 @@ app.listen(PORT, () => {
   const url = `http://localhost:${PORT}`;
   console.log(IS_PROD ? `\n  Jersey collection running at ${url}\n` : `  API ready at ${url}/api`);
   console.log(`  Data folder: ${DATA_DIR}`);
+  console.log(
+    EMAIL_ENABLED
+      ? `  Email: sending from ${SMTP.from} via ${SMTP.host}`
+      : '  Email: not set up, so reset and confirmation links are printed here',
+  );
   if (USING_RANDOM_SECRET) {
     console.warn(
       '  ⚠  No JWT_SECRET in server/.env, so everyone is logged out when the server restarts.',

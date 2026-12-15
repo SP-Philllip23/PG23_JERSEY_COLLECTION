@@ -34,7 +34,9 @@ export const SMTP = {
   host: process.env.SMTP_HOST || '',
   port: Number(process.env.SMTP_PORT || 587),
   user: process.env.SMTP_USER || '',
-  pass: process.env.SMTP_PASS || '',
+  // Google shows App Passwords in groups of four ("abcd efgh ..."); the spaces aren't part of it.
+  pass: (process.env.SMTP_PASS || '').replace(/\s+/g, ''),
   from: process.env.MAIL_FROM || process.env.SMTP_USER || '',
 };
-export const EMAIL_ENABLED = !!SMTP.host;
+// Needs a password too when a user name is set, so a half-filled .env keeps the terminal fallback.
+export const EMAIL_ENABLED = !!SMTP.host && (!SMTP.user || !!SMTP.pass);
