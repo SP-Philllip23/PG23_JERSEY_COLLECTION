@@ -296,6 +296,37 @@ describe('automatic backups', () => {
   });
 });
 
+describe('home page shirts', () => {
+  test('nothing is chosen at first', async () => {
+    assert.deepEqual((await anon('GET', '/home-shirts')).data, { ids: [] });
+  });
+
+  test('the site owner picks up to 3 showcase shirts, in order', async () => {
+    const a = await alice('POST', '/jerseys', shirt({ club: 'Arsenal' }));
+    const b = await alice('POST', '/jerseys', shirt({ club: 'Benfica' }));
+    const r = await alice('PUT', '/home-shirts', { ids: [b.data.id, alicesShirt, a.data.id] });
+    assert.equal(r.status, 200);
+    assert.deepEqual((await anon('GET', '/home-shirts')).data.ids, [b.data.id, alicesShirt, a.data.id]);
+
+    // A deleted shirt drops out by itself.
+    await alice('DELETE', `/jerseys/${b.data.id}`);
+    assert.deepEqual((await anon('GET', '/home-shirts')).data.ids, [alicesShirt, a.data.id]);
+    await alice('DELETE', `/jerseys/${a.data.id}`);
+  });
+
+  test("members can't choose, and other people's shirts can't be chosen", async () => {
+    assert.equal((await bob('PUT', '/home-shirts', { ids: [] })).status, 403);
+    assert.equal((await anon('PUT', '/home-shirts', { ids: [] })).status, 401);
+    assert.equal((await alice('PUT', '/home-shirts', { ids: [carolsShirt] })).status, 400);
+    assert.equal((await alice('PUT', '/home-shirts', { ids: [1, 2, 3, 4] })).status, 400);
+  });
+
+  test('an empty list goes back to choosing automatically', async () => {
+    assert.equal((await alice('PUT', '/home-shirts', { ids: [] })).status, 200);
+    assert.deepEqual((await anon('GET', '/home-shirts')).data.ids, []);
+  });
+});
+
 describe('collection goals', () => {
   const goal = { title: '', club: 'Manchester United', kitType: 'Home', fromYear: 2000, toYear: 2024, seasonStyle: 'club' };
   let id = 0;

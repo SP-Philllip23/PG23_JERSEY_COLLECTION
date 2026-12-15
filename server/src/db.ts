@@ -173,6 +173,12 @@ db.exec(`
     created_at    TEXT NOT NULL DEFAULT (datetime('now'))
   );
   CREATE INDEX IF NOT EXISTS idx_memories_jersey ON memories(jersey_id, match_date);
+
+  -- Site-wide choices, such as which shirts the home page shows.
+  CREATE TABLE IF NOT EXISTS settings (
+    key   TEXT PRIMARY KEY,
+    value TEXT NOT NULL
+  );
 `);
 
 type JerseyRow = {
@@ -1031,4 +1037,27 @@ export function updateMemory(jerseyId: number, id: number, m: MemoryInput): Memo
 
 export function deleteMemory(jerseyId: number, id: number): boolean {
   return Number(db.prepare('DELETE FROM memories WHERE id = ? AND jersey_id = ?').run(id, jerseyId).changes) > 0;
+}
+
+/* ---------- Home page shirts ---------- */
+
+/** The shirts the site owner chose for the home page, most important first (may be empty). */
+export function getHomeShirts(): number[] {
+  const row = db.prepare("SELECT value FROM settings WHERE key = 'home_shirts'").get() as
+    | { value: string }
+    | undefined;
+  if (!row) return [];
+  const showcase = new Set(listJerseys(null).map((j) => j.id));
+  // Shirts deleted (or moved out of the showcase) since they were chosen drop out.
+  return (JSON.parse(row.value) as number[]).filter((id) => showcase.has(id));
+}
+
+/** Saves the home page shirts. Returns false if any of them isn't in the showcase. */
+export function setHomeShirts(ids: number[]): boolean {
+  const showcase = new Set(listJerseys(null).map((j) => j.id));
+  if (!ids.every((id) => showcase.has(id))) return false;
+  db.prepare(
+    "INSERT INTO settings (key, value) VALUES ('home_shirts', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+  ).run(JSON.stringify(ids));
+  return true;
 }

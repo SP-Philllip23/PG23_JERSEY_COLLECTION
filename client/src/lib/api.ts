@@ -152,6 +152,9 @@ export const api = {
   updatePublicProfile: (data: { isPublic: boolean; handle: string; bio: string }) =>
     request<{ user: User }>('/api/auth/me/public', { method: 'PUT', body: json(data) }),
   listMembers: () => request<PublicMember[]>('/api/members'),
+  homeShirts: () => request<{ ids: number[] }>('/api/home-shirts'),
+  setHomeShirts: (ids: number[]) =>
+    request<{ ids: number[] }>('/api/home-shirts', { method: 'PUT', body: json({ ids }) }),
   autoBackups: () => request<AutoBackupStatus>('/api/auto-backups'),
   runAutoBackup: () => request<AutoBackupStatus>('/api/auto-backups', { method: 'POST' }),
   getPublicCollection: (handle: string) =>

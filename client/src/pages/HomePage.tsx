@@ -1,10 +1,12 @@
 import { ArrowRight, CalendarRange, PenLine, Plus, Search, Shirt, Trophy, Users } from 'lucide-react';
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { Link, useNavigate } from 'react-router';
+import { HomeShirtsDialog } from '../components/HomeShirtsDialog';
 import { JerseyArt } from '../components/JerseyArt';
 import { JerseyCard } from '../components/JerseyCard';
 import { JerseyImage } from '../components/JerseyImage';
 import { LoadingGrid } from '../components/States';
+import { api } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import { collectionStats } from '../lib/format';
 import { useJerseys } from '../lib/useJerseys';
@@ -41,8 +43,12 @@ function PitchLines() {
   );
 }
 
-/** Three shirts fanned out like they are hanging in a dressing room. */
-function ShirtFan({ jerseys }: { jerseys: Jersey[] }) {
+/**
+ * Three shirts fanned out like they are hanging in a dressing room. The first shirt goes
+ * in the middle (in front), the second on the left and the third on the right.
+ */
+function ShirtFan({ jerseys: ordered }: { jerseys: Jersey[] }) {
+  const jerseys = [ordered[1], ordered[0], ordered[2]];
   const placeholders = [
     { primary: '#e7ebf3', secondary: '#0b0f17', number: '10' },
     { primary: '#da291c', secondary: '#ffffff', number: '7', name: 'Ronaldo' },
@@ -118,6 +124,18 @@ export function HomePage() {
   const newest = [...jerseys].sort((a, b) => b.id - a.id);
   const favourites = newest.filter((j) => j.favorite);
   const showcase = [...favourites, ...newest.filter((j) => !j.favorite)];
+
+  // The shirts the site owner picked for the top of the page; empty spots are filled
+  // with favourites and the newest shirts.
+  const [homeIds, setHomeIds] = useState<number[]>([]);
+  const [choosing, setChoosing] = useState(false);
+  useEffect(() => {
+    api.homeShirts().then((r) => setHomeIds(r.ids), () => undefined);
+  }, []);
+  const picked = homeIds
+    .map((id) => jerseys.find((j) => j.id === id))
+    .filter((j): j is Jersey => !!j);
+  const fan = [...picked, ...showcase.filter((j) => !picked.includes(j))].slice(0, 3);
   const clubs = [...new Set(jerseys.map((j) => j.club))].sort((a, b) => a.localeCompare(b));
 
   return (
@@ -189,10 +207,33 @@ export function HomePage() {
           </div>
 
           <div className="animate-rise [animation-delay:120ms]">
-            <ShirtFan jerseys={showcase.slice(0, 3)} />
+            <ShirtFan jerseys={fan} />
+            {user?.role === 'owner' && jerseys.length > 0 && (
+              <div className="mt-4 flex justify-center">
+                <button
+                  type="button"
+                  className="inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-sm font-semibold text-ink-400 transition hover:bg-fg/[0.05] hover:text-ink-100"
+                  onClick={() => setChoosing(true)}
+                >
+                  <PenLine size={15} /> Choose these shirts
+                </button>
+              </div>
+            )}
           </div>
         </div>
       </section>
+
+      {choosing && (
+        <HomeShirtsDialog
+          jerseys={jerseys}
+          chosen={picked.map((j) => j.id)}
+          onClose={() => setChoosing(false)}
+          onSaved={(ids) => {
+            setHomeIds(ids);
+            setChoosing(false);
+          }}
+        />
+      )}
 
       {/* Scoreboard */}
       <section aria-label="Collection at a glance">

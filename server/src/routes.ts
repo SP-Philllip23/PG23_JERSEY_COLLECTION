@@ -675,7 +675,7 @@ api.delete('/jerseys/:id/memories/:memoryId', requireUser, (req, res) => {
 
 function requireOwner(_req: Request, res: Response, next: () => void) {
   if ((res.locals.user as store.User).role !== 'owner') {
-    res.status(403).json({ error: 'Only the site owner can manage automatic backups.' });
+    res.status(403).json({ error: 'Only the site owner can do that.' });
     return;
   }
   next();
@@ -700,6 +700,30 @@ api.post('/auto-backups', requireUser, requireOwner, async (_req, res) => {
     console.error('Backup failed:', err);
     res.status(500).json({ error: 'The backup couldn’t be saved. Check the backup folder and try again.' });
   }
+});
+
+/* ---------- Home page shirts (chosen by the site owner) ---------- */
+
+api.get('/home-shirts', (_req, res) => {
+  res.json({ ids: store.getHomeShirts() });
+});
+
+const homeShirtsSchema = z.object({
+  ids: z.array(z.number().int().positive()).max(3, 'Pick up to 3 shirts.'),
+});
+
+api.put('/home-shirts', requireUser, requireOwner, (req, res) => {
+  const parsed = homeShirtsSchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: parsed.error.issues[0].message });
+    return;
+  }
+  const ids = [...new Set(parsed.data.ids)];
+  if (!store.setHomeShirts(ids)) {
+    res.status(400).json({ error: 'Only shirts in your showcase can go on the home page.' });
+    return;
+  }
+  res.json({ ids });
 });
 
 api.get('/popular', (req, res) => {
