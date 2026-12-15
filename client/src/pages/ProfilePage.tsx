@@ -32,7 +32,7 @@ import { AvatarCropper } from '../components/AvatarCropper';
 import { useAuth } from '../lib/auth';
 import { collectionStats, formatDate } from '../lib/format';
 import { api } from '../lib/api';
-import { loadImage } from '../lib/image';
+import { IMAGE_ACCEPT, loadImage } from '../lib/image';
 import type { User } from '../lib/types';
 import { useJerseys } from '../lib/useJerseys';
 
@@ -102,7 +102,10 @@ function Profile({ user }: { user: User }) {
     e.target.value = '';
     if (!file) return;
     setPhotoError(null);
-    loadImage(file).then(setCropping, (err: Error) => setPhotoError(err.message));
+    setPhotoBusy(true); // iPhone photos take a moment to convert
+    loadImage(file)
+      .then(setCropping, (err: Error) => setPhotoError(err.message))
+      .finally(() => setPhotoBusy(false));
   };
 
   const trimmed = name.trim();
@@ -176,7 +179,7 @@ function Profile({ user }: { user: User }) {
               <input
                 ref={fileInput}
                 type="file"
-                accept="image/jpeg,image/png,image/webp,image/avif,image/gif"
+                accept={IMAGE_ACCEPT}
                 className="hidden"
                 onChange={onPick}
               />

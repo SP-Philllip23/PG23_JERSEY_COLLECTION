@@ -4,7 +4,7 @@ import { describe, test } from 'node:test';
 import { parseCsv, toCsv } from '../src/lib/csv';
 import { findSameShirt } from '../src/lib/format';
 import { goalProgress, seasonLabel } from '../src/lib/goals';
-import { fitWithin } from '../src/lib/image';
+import { fitWithin, isHeicFile, isHeicHeader } from '../src/lib/image';
 import { matchResult, memorySummary } from '../src/lib/memories';
 import { jerseysToRows, mapHeaders, rowsToJerseys, TEMPLATE } from '../src/lib/importRows';
 import { collectionInsights } from '../src/lib/stats';
@@ -145,6 +145,38 @@ describe('photo shrinking', () => {
 
   test('never enlarges small photos', () => {
     assert.deepEqual(fitWithin(800, 600), { width: 800, height: 600 });
+  });
+});
+
+/** Builds the start of an ISO media file: an "ftyp" box with a main brand and extra brands. */
+function ftyp(major: string, ...compatible: string[]) {
+  const brands = [major, '\0\0\0\0', ...compatible].join('');
+  const size = 8 + brands.length;
+  const bytes = new Uint8Array(Math.max(size, 32));
+  bytes.set([0, 0, 0, size]);
+  bytes.set([...'ftyp' + brands].map((c) => c.charCodeAt(0)), 4);
+  return bytes;
+}
+
+describe('iPhone HEIC photos', () => {
+  test('recognises HEIC and HEIF files from their first bytes', () => {
+    assert.equal(isHeicHeader(ftyp('heic', 'mif1', 'heic')), true);
+    assert.equal(isHeicHeader(ftyp('mif1', 'heic')), true);
+    assert.equal(isHeicHeader(ftyp('heix')), true);
+  });
+
+  test('leaves AVIF, JPEG and MP4 files alone', () => {
+    assert.equal(isHeicHeader(ftyp('avif', 'mif1', 'miaf')), false);
+    assert.equal(isHeicHeader(ftyp('mif1', 'avif')), false);
+    assert.equal(isHeicHeader(ftyp('isom', 'mp41')), false);
+    assert.equal(isHeicHeader(new Uint8Array([0xff, 0xd8, 0xff, 0xe0, ...new Array(28).fill(0)])), false);
+    assert.equal(isHeicHeader(new Uint8Array(4)), false);
+  });
+
+  test('spots a HEIC photo even when the file has no type', async () => {
+    assert.equal(await isHeicFile(new Blob([ftyp('heic', 'mif1')])), true);
+    assert.equal(await isHeicFile(new Blob([], { type: 'image/heic' })), true);
+    assert.equal(await isHeicFile(new Blob([ftyp('avif', 'mif1')])), false);
   });
 });
 

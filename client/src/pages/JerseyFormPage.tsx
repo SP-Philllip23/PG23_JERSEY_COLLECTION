@@ -1,4 +1,4 @@
-import { ArrowLeft, ImagePlus, Star, Trash2, X } from 'lucide-react';
+import { ArrowLeft, ImagePlus, LoaderCircle, Star, Trash2, X } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { Link, Navigate, useNavigate, useParams, useSearchParams } from 'react-router';
 import { DuplicateWarning } from '../components/DuplicateWarning';
@@ -7,6 +7,7 @@ import { ErrorState } from '../components/States';
 import { api } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import { findSameShirt } from '../lib/format';
+import { IMAGE_ACCEPT, toUsableImage } from '../lib/image';
 import { useJerseys } from '../lib/useJerseys';
 import {
   CONDITIONS,
@@ -85,6 +86,8 @@ export function JerseyFormPage() {
   const [loadError, setLoadError] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  /** iPhone photos still being converted to JPEG. */
+  const [converting, setConverting] = useState(0);
   const fileInput = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -398,6 +401,16 @@ export function JerseyFormPage() {
               </div>
             </div>
           ))}
+          {Array.from({ length: converting }, (_, i) => (
+            <div
+              key={`converting-${i}`}
+              className="flex aspect-[4/5] flex-col items-center justify-center gap-2 rounded-xl border-2 border-dashed border-pitch-500/40 text-center text-xs text-ink-400"
+              role="status"
+            >
+              <LoaderCircle size={20} className="animate-spin text-pitch-400" />
+              Converting iPhone photo…
+            </div>
+          ))}
           {previews.map((url, i) => (
             <div
               key={url}
@@ -427,13 +440,24 @@ export function JerseyFormPage() {
         <input
           ref={fileInput}
           type="file"
-          accept="image/jpeg,image/png,image/webp,image/avif,image/gif"
+          accept={IMAGE_ACCEPT}
           multiple
           hidden
-          onChange={(e) => {
+          onChange={async (e) => {
             const picked = Array.from(e.target.files ?? []);
-            setNewFiles((files) => [...files, ...picked].slice(0, 12));
             e.target.value = '';
+            // iPhone (HEIC) photos become JPEGs first, so they can be previewed and uploaded.
+            setConverting((n) => n + picked.length);
+            for (const file of picked) {
+              try {
+                const usable = await toUsableImage(file);
+                setNewFiles((files) => [...files, usable].slice(0, 12));
+              } catch (err) {
+                setError((err as Error).message);
+              } finally {
+                setConverting((n) => n - 1);
+              }
+            }
           }}
         />
       </fieldset>
@@ -465,7 +489,7 @@ export function JerseyFormPage() {
         <button type="button" className="btn-ghost" onClick={() => navigate(-1)}>
           Cancel
         </button>
-        <button className="btn-primary" disabled={saving}>
+        <button className="btn-primary" disabled={saving || converting > 0}>
           {saving ? 'Saving…' : editingId ? 'Save changes' : 'Add to collection'}
         </button>
       </div>

@@ -115,6 +115,9 @@ The installed app needs `npm start` running to add or edit jerseys.
   details, for a display frame or insurance records.
 - **Photos are shrunk automatically** before upload (to 2000 pixels on the long side), so
   phone photos don't fill your disk or slow the app down.
+- **iPhone photos (HEIC) work too**: pick them straight from your phone or a folder and the
+  app turns them into JPEGs in your browser, the right way up. The converter (about 3 MB) is
+  only downloaded the first time you pick one. JPEG, PNG, WebP, AVIF and GIF also work.
 
 ## Where your data lives
 

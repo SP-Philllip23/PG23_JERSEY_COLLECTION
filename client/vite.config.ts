@@ -29,9 +29,17 @@ export default defineConfig({
       },
       workbox: {
         globPatterns: ['**/*.{js,css,html,svg,png,woff2}'],
+        // The iPhone photo (HEIC) converter is big and only needed by some people, so it isn't
+        // downloaded up front; it's cached below the first time it's used.
+        globIgnores: ['**/heic-to-*.js'],
         navigateFallback: '/index.html',
         navigateFallbackDenylist: [/^\/api\//, /^\/uploads\//],
         runtimeCaching: [
+          {
+            urlPattern: ({ url }) => /\/assets\/heic-to-[\w-]+\.js$/.test(url.pathname),
+            handler: 'CacheFirst',
+            options: { cacheName: 'heic-converter', expiration: { maxEntries: 2 } },
+          },
           {
             // Your collection data: always try fresh first, fall back to the saved copy offline.
             urlPattern: ({ url }) => url.pathname.startsWith('/api/jerseys'),
