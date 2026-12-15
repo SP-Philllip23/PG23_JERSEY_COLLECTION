@@ -80,8 +80,9 @@ The installed app needs `npm start` running to add or edit jerseys.
   first one is the cover (use the star on a photo to make it the cover).
 - **League**: pick one of the top six leagues (Premier League, La Liga, Serie A, Bundesliga,
   Ligue 1, Liga Portugal) or leagues you've used before, or just type any other league.
-- **Sponsor**: works the same way, with well-known shirt sponsors (Fly Emirates, Spotify,
-  Etihad Airways…) and the ones you've used before, or type your own.
+- **Manufacturer** and **Sponsor** work the same way: the big kit makers (Adidas, Nike,
+  Puma…) and well-known shirt sponsors (Fly Emirates, Spotify…), plus the ones you've used
+  before, or type your own.
 - **Colours from the photo**: add the first photo and the shirt's main and second colour are
   read from it (the backdrop is ignored). **Undo** puts the old ones back, and you can also
   choose from common kit colours or any custom colour.

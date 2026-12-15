@@ -1,4 +1,4 @@
-/* Leagues, sponsors and kit colours for the jersey form, and reading a shirt's colours from a photo. */
+/* Leagues, makers, sponsors and kit colours for the jersey form, and reading a shirt's colours from a photo. */
 
 /** The six strongest leagues right now (UEFA country ranking), offered first in the league box. */
 export const TOP_LEAGUES: { name: string; country: string }[] = [
@@ -8,6 +8,22 @@ export const TOP_LEAGUES: { name: string; country: string }[] = [
   { name: 'Bundesliga', country: 'Germany' },
   { name: 'Ligue 1', country: 'France' },
   { name: 'Liga Portugal', country: 'Portugal' },
+];
+
+/** Kit makers, offered in the manufacturer box (anything else can be typed). */
+export const KIT_MAKERS: string[] = [
+  'Adidas',
+  'Castore',
+  'Hummel',
+  'Joma',
+  'Kappa',
+  'Le Coq Sportif',
+  'Macron',
+  'Mizuno',
+  'New Balance',
+  'Nike',
+  'Puma',
+  'Umbro',
 ];
 
 /** Well-known shirt sponsors, offered in the sponsor box (anything else can be typed). */

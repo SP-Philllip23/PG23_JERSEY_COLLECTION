@@ -10,7 +10,7 @@ import { api } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import { findSameShirt } from '../lib/format';
 import { colorsFromPhoto, IMAGE_ACCEPT, toUsableImage } from '../lib/image';
-import { FAMOUS_SPONSORS, TOP_LEAGUES } from '../lib/kitColors';
+import { FAMOUS_SPONSORS, KIT_MAKERS, TOP_LEAGUES } from '../lib/kitColors';
 import { useJerseys } from '../lib/useJerseys';
 import {
   CONDITIONS,
@@ -82,6 +82,18 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
       <div className="clear-both grid gap-4 sm:grid-cols-2">{children}</div>
     </fieldset>
   );
+}
+
+/** A fixed list of suggestions, followed by the collection's own values that aren't in it. */
+function withYourOwn(list: string[], listName: string, own: string[], ownName: string) {
+  const known = new Set(list.map((v) => v.toLowerCase()));
+  return [
+    ...list.map((value) => ({ value, group: listName })),
+    ...own
+      .filter((v) => !known.has(v.toLowerCase()))
+      .sort((a, b) => a.localeCompare(b))
+      .map((value) => ({ value, group: ownName })),
+  ] satisfies ComboOption[];
 }
 
 export function JerseyFormPage() {
@@ -172,17 +184,15 @@ export function JerseyFormPage() {
     ];
   }, [suggestions.leagues]);
 
-  // Well-known sponsors first, then any other sponsor already used in this collection.
-  const sponsorOptions = useMemo<ComboOption[]>(() => {
-    const famous = new Set(FAMOUS_SPONSORS.map((s) => s.toLowerCase()));
-    return [
-      ...FAMOUS_SPONSORS.map((s) => ({ value: s, group: 'Famous sponsors' })),
-      ...suggestions.sponsors
-        .filter((s) => !famous.has(s.toLowerCase()))
-        .sort((a, b) => a.localeCompare(b))
-        .map((s) => ({ value: s, group: 'Your other sponsors' })),
-    ];
-  }, [suggestions.sponsors]);
+  // Well-known sponsors and makers first, then any others already used in this collection.
+  const sponsorOptions = useMemo(
+    () => withYourOwn(FAMOUS_SPONSORS, 'Famous sponsors', suggestions.sponsors, 'Your other sponsors'),
+    [suggestions.sponsors],
+  );
+  const makerOptions = useMemo(
+    () => withYourOwn(KIT_MAKERS, 'Kit makers', suggestions.brands, 'Your other makers'),
+    [suggestions.brands],
+  );
 
   if (ready && !user) {
     return <Navigate to={`/login?next=${encodeURIComponent(location.pathname)}`} replace />;
@@ -329,7 +339,14 @@ export function JerseyFormPage() {
           <input className="field" list="competitions" maxLength={80} {...text('competition')} />
         </Field>
         <Field label="Manufacturer">
-          <input className="field" list="brands" maxLength={40} {...text('brand')} />
+          <Combobox
+            value={form.brand ?? ''}
+            onChange={(v) => set('brand', v)}
+            options={makerOptions}
+            maxLength={40}
+            placeholder="Pick or type a maker"
+            footer="Not in the list? Just type it."
+          />
         </Field>
         <Field label="Sponsor">
           <Combobox
@@ -584,11 +601,6 @@ export function JerseyFormPage() {
 
       <datalist id="clubs">
         {suggestions.clubs.map((v) => (
-          <option key={v} value={v} />
-        ))}
-      </datalist>
-      <datalist id="brands">
-        {suggestions.brands.map((v) => (
           <option key={v} value={v} />
         ))}
       </datalist>
