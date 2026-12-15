@@ -10,7 +10,7 @@ import { api } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import { findSameShirt } from '../lib/format';
 import { colorsFromPhoto, IMAGE_ACCEPT, toUsableImage } from '../lib/image';
-import { TOP_LEAGUES } from '../lib/kitColors';
+import { FAMOUS_SPONSORS, TOP_LEAGUES } from '../lib/kitColors';
 import { useJerseys } from '../lib/useJerseys';
 import {
   CONDITIONS,
@@ -154,6 +154,7 @@ export function JerseyFormPage() {
     return {
       clubs: pick((j) => j.club),
       leagues: pick((j) => j.league),
+      sponsors: pick((j) => j.sponsor),
       brands: pick((j) => j.brand),
       competitions: pick((j) => j.competition),
     };
@@ -170,6 +171,18 @@ export function JerseyFormPage() {
         .map((l) => ({ value: l, group: 'Your other leagues' })),
     ];
   }, [suggestions.leagues]);
+
+  // Well-known sponsors first, then any other sponsor already used in this collection.
+  const sponsorOptions = useMemo<ComboOption[]>(() => {
+    const famous = new Set(FAMOUS_SPONSORS.map((s) => s.toLowerCase()));
+    return [
+      ...FAMOUS_SPONSORS.map((s) => ({ value: s, group: 'Famous sponsors' })),
+      ...suggestions.sponsors
+        .filter((s) => !famous.has(s.toLowerCase()))
+        .sort((a, b) => a.localeCompare(b))
+        .map((s) => ({ value: s, group: 'Your other sponsors' })),
+    ];
+  }, [suggestions.sponsors]);
 
   if (ready && !user) {
     return <Navigate to={`/login?next=${encodeURIComponent(location.pathname)}`} replace />;
@@ -319,7 +332,14 @@ export function JerseyFormPage() {
           <input className="field" list="brands" maxLength={40} {...text('brand')} />
         </Field>
         <Field label="Sponsor">
-          <input className="field" maxLength={60} {...text('sponsor')} />
+          <Combobox
+            value={form.sponsor ?? ''}
+            onChange={(v) => set('sponsor', v)}
+            options={sponsorOptions}
+            maxLength={60}
+            placeholder="Pick or type a sponsor"
+            footer="Not in the list? Just type it."
+          />
         </Field>
         <div>
           <div className="grid grid-cols-2 gap-4">

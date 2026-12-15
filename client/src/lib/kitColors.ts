@@ -1,4 +1,4 @@
-/* Leagues and kit colours for the jersey form, and reading a shirt's colours from a photo. */
+/* Leagues, sponsors and kit colours for the jersey form, and reading a shirt's colours from a photo. */
 
 /** The six strongest leagues right now (UEFA country ranking), offered first in the league box. */
 export const TOP_LEAGUES: { name: string; country: string }[] = [
@@ -8,6 +8,23 @@ export const TOP_LEAGUES: { name: string; country: string }[] = [
   { name: 'Bundesliga', country: 'Germany' },
   { name: 'Ligue 1', country: 'France' },
   { name: 'Liga Portugal', country: 'Portugal' },
+];
+
+/** Well-known shirt sponsors, offered in the sponsor box (anything else can be typed). */
+export const FAMOUS_SPONSORS: string[] = [
+  'AIG',
+  'Chevrolet',
+  'Etihad Airways',
+  'Fly Emirates',
+  'Jeep',
+  'Qatar Airways',
+  'Rakuten',
+  'Revolut',
+  'Samsung',
+  'Snapdragon',
+  'Spotify',
+  'Standard Chartered',
+  'Telekom',
 ];
 
 /** Colours football shirts commonly come in, offered in the colour dropdowns. */
