@@ -6,9 +6,10 @@ import { JerseyImage } from './JerseyImage';
 import { Modal } from './Modal';
 
 /** Where each pick goes in the fan of shirts on the home page. */
-export const HOME_SPOTS = ['Middle', 'Left', 'Right'];
+export const HOME_SPOTS = ['Middle', 'Left', 'Right', 'Far left', 'Far right'];
+const MAX = HOME_SPOTS.length;
 
-/** Lets the site owner choose the (up to) three shirts shown at the top of the home page. */
+/** Lets the site owner choose the (up to) five shirts shown at the top of the home page. */
 export function HomeShirtsDialog({
   jerseys,
   chosen,
@@ -27,7 +28,7 @@ export function HomeShirtsDialog({
   const list = [...jerseys].sort((a, b) => Number(b.photos.length > 0) - Number(a.photos.length > 0));
 
   const toggle = (id: number) =>
-    setPicks((p) => (p.includes(id) ? p.filter((x) => x !== id) : p.length < 3 ? [...p, id] : p));
+    setPicks((p) => (p.includes(id) ? p.filter((x) => x !== id) : p.length < MAX ? [...p, id] : p));
 
   const save = async (ids: number[]) => {
     setSaving(true);
@@ -43,7 +44,7 @@ export function HomeShirtsDialog({
   return (
     <Modal
       title="Home page shirts"
-      subtitle="Pick up to 3. The first goes in the middle, then left, then right."
+      subtitle="Pick up to 5. The first goes in the middle, then left, right, far left and far right. Phones show the first 3."
       onClose={onClose}
       locked={saving}
       wide
@@ -51,7 +52,7 @@ export function HomeShirtsDialog({
       <div className="-mx-1 mt-5 grid max-h-[55vh] grid-cols-3 gap-3 overflow-y-auto px-1 py-1 sm:grid-cols-4">
         {list.map((j) => {
           const spot = picks.indexOf(j.id);
-          const full = spot < 0 && picks.length >= 3;
+          const full = spot < 0 && picks.length >= MAX;
           return (
             <button
               key={j.id}
@@ -87,9 +88,9 @@ export function HomeShirtsDialog({
       <p className="mt-3 text-xs text-ink-400">
         {picks.length === 0
           ? 'Nothing picked: your favourites and newest shirts are shown.'
-          : picks.length < 3
-            ? `${3 - picks.length} more spot${picks.length === 2 ? '' : 's'} filled with your favourites and newest shirts.`
-            : 'All three spots picked. Click one to remove it.'}
+          : picks.length < MAX
+            ? `${MAX - picks.length} more spot${MAX - picks.length === 1 ? '' : 's'} filled with your favourites and newest shirts.`
+            : 'All five spots picked. Click one to remove it.'}
       </p>
       {error && <p className="mt-3 rounded-xl bg-red-500/10 p-3 text-sm text-red-300">{error}</p>}
 

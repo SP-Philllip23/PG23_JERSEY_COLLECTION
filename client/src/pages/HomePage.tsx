@@ -44,24 +44,30 @@ function PitchLines() {
 }
 
 /**
- * Three shirts fanned out like they are hanging in a dressing room. The first shirt goes
- * in the middle (in front), the second on the left and the third on the right.
+ * Up to five shirts fanned out like they are hanging in a dressing room. The first shirt
+ * goes in the middle (in front), then left, right, far left and far right. Phones show
+ * the middle three.
  */
 function ShirtFan({ jerseys: ordered }: { jerseys: Jersey[] }) {
-  const jerseys = [ordered[1], ordered[0], ordered[2]];
+  // Left to right on screen: far left, left, middle, right, far right.
+  const jerseys = [ordered[3], ordered[1], ordered[0], ordered[2], ordered[4]];
   const placeholders = [
+    { primary: '#1f3b73', secondary: '#ffffff', number: '9' },
     { primary: '#e7ebf3', secondary: '#0b0f17', number: '10' },
     { primary: '#da291c', secondary: '#ffffff', number: '7', name: 'Ronaldo' },
     { primary: '#f5c451', secondary: '#0b0f17', number: '23' },
+    { primary: '#138a43', secondary: '#ffffff', number: '11' },
   ];
   const slots = [
-    'left-0 top-10 -rotate-[9deg] z-10',
-    'left-1/2 top-0 -translate-x-1/2 z-20',
-    'right-0 top-10 rotate-[9deg] z-10',
+    'hidden sm:block left-0 top-20 w-[25%] -rotate-[12deg] z-0',
+    'left-0 top-10 w-[46%] -rotate-[9deg] z-10 sm:left-[13%] sm:top-12 sm:w-[30%] sm:-rotate-[6deg]',
+    'left-1/2 top-0 w-[46%] -translate-x-1/2 z-20 sm:top-4 sm:w-[34%]',
+    'right-0 top-10 w-[46%] rotate-[9deg] z-10 sm:right-[13%] sm:top-12 sm:w-[30%] sm:rotate-[6deg]',
+    'hidden sm:block right-0 top-20 w-[25%] rotate-[12deg] z-0',
   ];
 
   return (
-    <div className="relative mx-auto h-[300px] w-full max-w-[440px] sm:h-[360px]">
+    <div className="relative mx-auto h-[300px] w-full max-w-[440px] sm:h-[360px] sm:max-w-[600px]">
       {slots.map((pos, i) => {
         const j = jerseys[i];
         const p = placeholders[i];
@@ -77,7 +83,7 @@ function ShirtFan({ jerseys: ordered }: { jerseys: Jersey[] }) {
               className="h-4/5 w-4/5" />
           </div>
         );
-        const box = `card absolute w-[46%] overflow-hidden transition duration-300 hover:-translate-y-2 ${pos}`;
+        const box = `card absolute overflow-hidden transition duration-300 hover:z-30 hover:-translate-y-2 ${pos}`;
         return j ? (
           <Link key={i} to={`/jerseys/${j.id}`} className={box} title={`${j.club} ${j.season}`}>
             <div className="aspect-[4/5] bg-ink-950/50">{inner}</div>
@@ -135,7 +141,7 @@ export function HomePage() {
   const picked = homeIds
     .map((id) => jerseys.find((j) => j.id === id))
     .filter((j): j is Jersey => !!j);
-  const fan = [...picked, ...showcase.filter((j) => !picked.includes(j))].slice(0, 3);
+  const fan = [...picked, ...showcase.filter((j) => !picked.includes(j))].slice(0, 5);
   const clubs = [...new Set(jerseys.map((j) => j.club))].sort((a, b) => a.localeCompare(b));
 
   return (

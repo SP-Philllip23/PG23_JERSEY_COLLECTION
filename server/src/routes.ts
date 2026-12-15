@@ -709,7 +709,7 @@ api.get('/home-shirts', (_req, res) => {
 });
 
 const homeShirtsSchema = z.object({
-  ids: z.array(z.number().int().positive()).max(3, 'Pick up to 3 shirts.'),
+  ids: z.array(z.number().int().positive()).max(5, 'Pick up to 5 shirts.'),
 });
 
 api.put('/home-shirts', requireUser, requireOwner, (req, res) => {

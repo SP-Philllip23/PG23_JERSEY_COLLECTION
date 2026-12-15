@@ -301,7 +301,7 @@ describe('home page shirts', () => {
     assert.deepEqual((await anon('GET', '/home-shirts')).data, { ids: [] });
   });
 
-  test('the site owner picks up to 3 showcase shirts, in order', async () => {
+  test('the site owner picks up to 5 showcase shirts, in order', async () => {
     const a = await alice('POST', '/jerseys', shirt({ club: 'Arsenal' }));
     const b = await alice('POST', '/jerseys', shirt({ club: 'Benfica' }));
     const r = await alice('PUT', '/home-shirts', { ids: [b.data.id, alicesShirt, a.data.id] });
@@ -318,7 +318,7 @@ describe('home page shirts', () => {
     assert.equal((await bob('PUT', '/home-shirts', { ids: [] })).status, 403);
     assert.equal((await anon('PUT', '/home-shirts', { ids: [] })).status, 401);
     assert.equal((await alice('PUT', '/home-shirts', { ids: [carolsShirt] })).status, 400);
-    assert.equal((await alice('PUT', '/home-shirts', { ids: [1, 2, 3, 4] })).status, 400);
+    assert.equal((await alice('PUT', '/home-shirts', { ids: [1, 2, 3, 4, 5, 6] })).status, 400);
   });
 
   test('an empty list goes back to choosing automatically', async () => {

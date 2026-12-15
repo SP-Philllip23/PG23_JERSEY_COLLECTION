@@ -73,9 +73,9 @@ The installed app needs `npm start` running to add or edit jerseys.
   and **Log in** to come back. Everyone gets their own **My collection**, which only they
   can change. The first account is the site owner: their jerseys are the public
   **PG23 Collection** shown on the home page. Only a jersey's owner sees the price paid.
-- **Home page shirts**: the site owner can click **Choose these shirts** under the three
-  shirts at the top of the home page and pick which ones show (the first goes in the middle).
-  Spots left empty show favourites, then the newest shirts.
+- **Home page shirts**: the site owner can click **Choose these shirts** under the shirts
+  at the top of the home page and pick up to five (the first goes in the middle; phones show
+  the middle three). Spots left empty show favourites, then the newest shirts.
 - **Forgot password?** on the login page sends a reset link that works once and expires in
   1 hour. Until you add email settings to `server/.env` (see `server/.env.example`; Gmail
   works with an App Password), the link is printed in the terminal where the app runs.
