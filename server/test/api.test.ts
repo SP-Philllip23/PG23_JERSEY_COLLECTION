@@ -195,6 +195,54 @@ describe('public collections', () => {
   });
 });
 
+describe('profile cover', () => {
+  const uploads = path.join(dataDir, 'uploads');
+  const png = (name = 'cover.png') => {
+    const form = new FormData();
+    form.append('cover', new Blob([new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10])], { type: 'image/png' }), name);
+    return form;
+  };
+  const fileOf = (url: string) => url.replace('/uploads/', '');
+
+  test('needs a login and an image', async () => {
+    assert.equal((await anon('POST', '/auth/me/cover', png())).status, 401);
+    const form = new FormData();
+    form.append('cover', new Blob(['hello'], { type: 'text/plain' }), 'cover.txt');
+    assert.equal((await carol('POST', '/auth/me/cover', form)).status, 400);
+  });
+
+  test('a cover shows on the public page, and replacing it deletes the old file', async () => {
+    const first = await carol('POST', '/auth/me/cover', png());
+    assert.equal(first.status, 200);
+    const firstUrl: string = first.data.user.coverUrl;
+    assert.match(firstUrl, /^\/uploads\/cover-.+\.png$/);
+    assert.equal((await anon('GET', '/u/carol')).data.coverUrl, firstUrl);
+    const second = await carol('POST', '/auth/me/cover', png());
+    assert.notEqual(second.data.user.coverUrl, firstUrl);
+    assert.ok(!readdirSync(uploads).includes(fileOf(firstUrl)));
+    assert.ok(readdirSync(uploads).includes(fileOf(second.data.user.coverUrl)));
+  });
+
+  test('comes back from a personal backup', async () => {
+    const res = await fetch(`${base}/backup`, { headers: { Cookie: await cookieOf(carol) } });
+    const zip = unzipSync(new Uint8Array(await res.arrayBuffer()));
+    assert.ok(zip['cover.png']);
+    const form = new FormData();
+    form.append('backup', new Blob([new Uint8Array(await (await fetch(`${base}/backup`, { headers: { Cookie: await cookieOf(carol) } })).arrayBuffer())], { type: 'application/zip' }), 'backup.zip');
+    assert.equal((await bob('GET', '/auth/me')).data.user.coverUrl, null);
+    assert.equal((await bob('POST', '/restore', form)).status, 200);
+    assert.match((await bob('GET', '/auth/me')).data.user.coverUrl, /^\/uploads\//);
+  });
+
+  test('removing it deletes the file', async () => {
+    const before = (await carol('GET', '/auth/me')).data.user.coverUrl as string;
+    const r = await carol('DELETE', '/auth/me/cover');
+    assert.equal(r.data.user.coverUrl, null);
+    assert.ok(!readdirSync(uploads).includes(fileOf(before)));
+    await bob('DELETE', '/auth/me/cover');
+  });
+});
+
 describe('likes', () => {
   test('logged-out visitors cannot like', async () => {
     assert.equal((await anon('POST', `/jerseys/${carolsShirt}/like`)).status, 401);

@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router';
 import { Avatar } from '../components/Avatar';
 import { JerseyCard } from '../components/JerseyCard';
+import { ProfileCover } from '../components/ProfileCover';
 import { EmptyState, ErrorState, LoadingGrid } from '../components/States';
 import { api } from '../lib/api';
 import { useAuth } from '../lib/auth';
@@ -57,7 +58,7 @@ export function PublicProfilePage() {
   return (
     <div className="space-y-8">
       <section className="card overflow-hidden">
-        <div className="h-28 bg-gradient-to-br from-[#7a0f14] via-[#a3141b] to-[#3a0b10] sm:h-32" />
+        <ProfileCover coverUrl={data.coverUrl} jerseys={data.jerseys} />
         <div className="relative flex flex-col gap-5 px-6 pb-6 pt-16 sm:flex-row sm:items-end sm:px-8 sm:pl-40 sm:pt-5">
           <Avatar
             user={data}

@@ -65,6 +65,12 @@ export const api = {
     return request<{ user: User }>('/api/auth/me/avatar', { method: 'POST', body: form });
   },
   removeAvatar: () => request<{ user: User }>('/api/auth/me/avatar', { method: 'DELETE' }),
+  uploadCover: (image: Blob) => {
+    const form = new FormData();
+    form.append('cover', image, 'cover.jpg');
+    return request<{ user: User }>('/api/auth/me/cover', { method: 'POST', body: form });
+  },
+  removeCover: () => request<{ user: User }>('/api/auth/me/cover', { method: 'DELETE' }),
   changePassword: (currentPassword: string, newPassword: string) =>
     request<{ user: User }>('/api/auth/me/password', {
       method: 'POST',

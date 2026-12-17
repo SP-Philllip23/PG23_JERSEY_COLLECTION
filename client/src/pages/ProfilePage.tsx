@@ -1,5 +1,6 @@
 import {
   Camera,
+  ImagePlus,
   CalendarDays,
   Check,
   Crown,
@@ -27,12 +28,13 @@ import { FormError, PasswordField, PasswordStrength, passwordOk } from '../compo
 import { Avatar } from '../components/Avatar';
 import { AutoBackupCard } from '../components/AutoBackupCard';
 import { BackupCard } from '../components/BackupCard';
+import { ProfileCover } from '../components/ProfileCover';
 import { PublicProfileCard } from '../components/PublicProfileCard';
 import { AvatarCropper } from '../components/AvatarCropper';
 import { useAuth } from '../lib/auth';
 import { collectionStats, formatDate } from '../lib/format';
 import { api } from '../lib/api';
-import { IMAGE_ACCEPT, loadImage } from '../lib/image';
+import { IMAGE_ACCEPT, coverFromImage, loadImage } from '../lib/image';
 import type { User } from '../lib/types';
 import { useJerseys } from '../lib/useJerseys';
 
@@ -66,7 +68,7 @@ export function ProfilePage() {
 }
 
 function Profile({ user }: { user: User }) {
-  const { updateName, updateAvatar, logout, refresh } = useAuth();
+  const { updateName, updateAvatar, updateCover, logout, refresh } = useAuth();
   const navigate = useNavigate();
   const { jerseys, reload: reloadJerseys } = useJerseys('mine');
   const [name, setName] = useState(user.name);
@@ -79,6 +81,30 @@ function Profile({ user }: { user: User }) {
   const [photoError, setPhotoError] = useState<string | null>(null);
 
   const [cropping, setCropping] = useState<ImageBitmap | null>(null);
+
+  const coverInput = useRef<HTMLInputElement>(null);
+  const [coverBusy, setCoverBusy] = useState(false);
+
+  const changeCover = async (file: File | null) => {
+    setCoverBusy(true);
+    setPhotoError(null);
+    try {
+      if (file) {
+        const image = await loadImage(file); // iPhone photos take a moment to convert
+        try {
+          await updateCover(await coverFromImage(image));
+        } finally {
+          image.close();
+        }
+      } else {
+        await updateCover(null);
+      }
+    } catch (err) {
+      setPhotoError((err as Error).message);
+    } finally {
+      setCoverBusy(false);
+    }
+  };
 
   const closeCropper = () => {
     cropping?.close();
@@ -146,7 +172,42 @@ function Profile({ user }: { user: User }) {
       )}
       {/* Header card */}
       <section className="card relative overflow-hidden">
-        <div className="h-28 bg-gradient-to-r from-[#7a0f14] via-[#a3141b] to-[#3a0b10] sm:h-32" />
+        <ProfileCover coverUrl={user.coverUrl} jerseys={jerseys}>
+          <div className="absolute left-3 top-3 flex gap-2">
+            <button
+              type="button"
+              className="flex items-center gap-1.5 rounded-lg bg-black/45 px-3 py-2 text-xs font-semibold text-white backdrop-blur transition hover:bg-black/65 disabled:opacity-50"
+              onClick={() => coverInput.current?.click()}
+              disabled={coverBusy}
+            >
+              {coverBusy ? <LoaderCircle size={15} className="animate-spin" /> : <ImagePlus size={15} />}
+              {user.coverUrl ? 'Change cover' : 'Add cover'}
+            </button>
+            {user.coverUrl && (
+              <button
+                type="button"
+                className="flex items-center rounded-lg bg-black/45 p-2 text-white backdrop-blur transition hover:bg-black/65 disabled:opacity-50"
+                onClick={() => confirm('Remove your cover picture? Your shirts will show there instead.') && changeCover(null)}
+                disabled={coverBusy}
+                title="Remove cover picture"
+                aria-label="Remove cover picture"
+              >
+                <Trash2 size={15} />
+              </button>
+            )}
+          </div>
+          <input
+            ref={coverInput}
+            type="file"
+            accept={IMAGE_ACCEPT}
+            className="hidden"
+            onChange={(e) => {
+              const file = e.target.files?.[0];
+              e.target.value = '';
+              if (file) changeCover(file);
+            }}
+          />
+        </ProfileCover>
         <div className="px-6 pb-6 sm:px-8">
           <div className="-mt-12 flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
             <div className="flex items-start gap-4">
@@ -408,6 +469,7 @@ function DeleteAccountDialog({
     jerseyCount ? `${plural(jerseyCount, 'jersey')} in your collection` : 'Your collection',
     ...(photoCount ? [plural(photoCount, 'jersey photo')] : []),
     ...(user.avatarUrl ? ['Your profile picture'] : []),
+    ...(user.coverUrl ? ['Your cover picture'] : []),
   ];
 
   const submit = async (e: FormEvent) => {

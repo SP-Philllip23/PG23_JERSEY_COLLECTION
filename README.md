@@ -104,7 +104,8 @@ web app and the server, and `node server.js` starts it the way the host does.
 - **Already got it?** When you add a jersey or a wish, the app warns you if the same club,
   season and kit is already in your collection or wishlist.
 - **Profile**: click your avatar to change your name, picture (drag to position it), email
-  or password, or to delete your account.
+  or password, or to delete your account. **Add cover** puts your own picture across the
+  top; without one, the cover shows a strip of your shirts (favourites first).
 - **Wishlist**: keep track of shirts you want, with a priority and budget. **Got it!** turns
   a wish into a jersey in one step.
 - **Stats** shows totals, spending, your oldest and newest shirts, and charts by club,
@@ -160,7 +161,7 @@ database while it's being written and damage it. A folder such as
 `C:/Users/<you>/JerseyCollectionData` is a good choice.
 
 **Back up from your profile**: **Download backup** saves a zip with your jerseys, photos,
-wishlist and profile picture. **Restore** adds a backup back into your account (anything
+wishlist, profile picture and cover. **Restore** adds a backup back into your account (anything
 already there is skipped). The data folder is deliberately not committed to GitHub (see
 `.gitignore`), so your photos and prices stay private.
 

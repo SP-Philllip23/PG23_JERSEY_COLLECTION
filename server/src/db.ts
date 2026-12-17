@@ -104,6 +104,10 @@ if (!userColumns.some((c) => c.name === 'session_version')) {
 if (!userColumns.some((c) => c.name === 'avatar')) {
   db.exec('ALTER TABLE users ADD COLUMN avatar TEXT');
 }
+// A wide picture across the top of the profile; without one, the profile shows a strip of shirts.
+if (!userColumns.some((c) => c.name === 'cover')) {
+  db.exec('ALTER TABLE users ADD COLUMN cover TEXT');
+}
 // Public collection pages: an opt-in flag, a unique link name and a short bio.
 if (!userColumns.some((c) => c.name === 'handle')) {
   db.exec(`
@@ -419,6 +423,7 @@ type UserRow = {
   role: string;
   session_version: number;
   avatar: string | null;
+  cover: string | null;
   pending_email: string | null;
   email_token_hash: string | null;
   email_token_expires: number | null;
@@ -434,6 +439,7 @@ export type User = {
   email: string;
   role: 'owner' | 'member';
   avatarUrl: string | null;
+  coverUrl: string | null;
   /** A new email waiting to be confirmed, if the confirmation link hasn't expired. */
   pendingEmail: string | null;
   /** Link name for the public page at /u/<handle>. */
@@ -449,6 +455,7 @@ const toUser = (r: UserRow): User => ({
   email: r.email,
   role: r.role === 'owner' ? 'owner' : 'member',
   avatarUrl: r.avatar ? `/uploads/${r.avatar}` : null,
+  coverUrl: r.cover ? `/uploads/${r.cover}` : null,
   pendingEmail:
     r.pending_email && (r.email_token_expires ?? 0) > Date.now() ? r.pending_email : null,
   handle: r.handle,
@@ -464,6 +471,15 @@ export function setAvatar(id: number, filename: string | null): string | null {
     | undefined;
   db.prepare('UPDATE users SET avatar = ? WHERE id = ?').run(filename, id);
   return old?.avatar ?? null;
+}
+
+/** Sets (or with null clears) the profile cover picture; returns the old file name to delete. */
+export function setCover(id: number, filename: string | null): string | null {
+  const old = db.prepare('SELECT cover FROM users WHERE id = ?').get(id) as
+    | { cover: string | null }
+    | undefined;
+  db.prepare('UPDATE users SET cover = ? WHERE id = ?').run(filename, id);
+  return old?.cover ?? null;
 }
 
 export function updateUserName(id: number, name: string): User | undefined {
@@ -553,7 +569,7 @@ export function setPassword(userId: number, passwordHash: string) {
 
 /**
  * Deletes an account with its jerseys, photos and reset links. Returns the files (jersey
- * photos and profile picture) that should now be removed from disk.
+ * photos, profile picture and cover) that should now be removed from disk.
  */
 export function deleteUser(id: number): string[] {
   const files = (
@@ -563,10 +579,11 @@ export function deleteUser(id: number): string[] {
       )
       .all(id) as { filename: string }[]
   ).map((r) => r.filename);
-  const avatar = db.prepare('SELECT avatar FROM users WHERE id = ?').get(id) as
-    | { avatar: string | null }
+  const pictures = db.prepare('SELECT avatar, cover FROM users WHERE id = ?').get(id) as
+    | { avatar: string | null; cover: string | null }
     | undefined;
-  if (avatar?.avatar) files.push(avatar.avatar);
+  if (pictures?.avatar) files.push(pictures.avatar);
+  if (pictures?.cover) files.push(pictures.cover);
   transaction(() => {
     // Deleted explicitly, not left to ON DELETE CASCADE, in case an older database lacks it.
     db.prepare('DELETE FROM jerseys WHERE user_id = ?').run(id);
@@ -770,6 +787,7 @@ export type PublicMember = {
   handle: string;
   bio: string | null;
   avatarUrl: string | null;
+  coverUrl: string | null;
   memberSince: string;
   jerseyCount: number;
   likeCount: number;
@@ -782,6 +800,7 @@ const toMember = (r: MemberRow): PublicMember => ({
   handle: r.handle!,
   bio: r.bio,
   avatarUrl: r.avatar ? `/uploads/${r.avatar}` : null,
+  coverUrl: r.cover ? `/uploads/${r.cover}` : null,
   memberSince: r.created_at,
   jerseyCount: r.jersey_count,
   likeCount: r.like_count,

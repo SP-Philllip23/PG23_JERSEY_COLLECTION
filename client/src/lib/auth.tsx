@@ -12,6 +12,8 @@ type AuthState = {
   updateName: (name: string) => Promise<void>;
   /** Uploads a new profile picture, or removes it when given null. */
   updateAvatar: (image: Blob | null) => Promise<void>;
+  /** Uploads a new cover picture, or removes it when given null. */
+  updateCover: (image: Blob | null) => Promise<void>;
   /** Permanently deletes the account after checking the password. */
   deleteAccount: (password: string) => Promise<void>;
   /** Puts a user object the server just sent back into the app's state. */
@@ -54,6 +56,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setUser((await (image ? api.uploadAvatar(image) : api.removeAvatar())).user);
   }, []);
 
+  const updateCover = useCallback(async (image: Blob | null) => {
+    setUser((await (image ? api.uploadCover(image) : api.removeCover())).user);
+  }, []);
+
   const deleteAccount = useCallback(async (password: string) => {
     await api.deleteAccount(password);
     setUser(null);
@@ -69,7 +75,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   return (
-    <AuthContext.Provider value={{ user, ready, login, register, logout, resetPassword, updateName, updateAvatar, deleteAccount, applyUser: setUser, refresh }}>
+    <AuthContext.Provider value={{ user, ready, login, register, logout, resetPassword, updateName, updateAvatar, updateCover, deleteAccount, applyUser: setUser, refresh }}>
       {children}
     </AuthContext.Provider>
   );

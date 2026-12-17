@@ -152,6 +152,34 @@ api.delete('/auth/me/avatar', requireUser, async (_req, res) => {
   res.json({ user: store.getUser(user.id) });
 });
 
+// Cover pictures are shrunk by the browser too, but are wider, so they get a little more room.
+const coverUpload = multer({
+  storage: multer.diskStorage({
+    destination: UPLOADS_DIR,
+    filename: (_req, file, cb) => cb(null, `cover-${randomUUID()}${IMAGE_TYPES[file.mimetype]}`),
+  }),
+  limits: { fileSize: 8 * 1024 * 1024, files: 1 },
+  fileFilter: (_req, file, cb) => cb(null, file.mimetype in IMAGE_TYPES),
+});
+
+api.post('/auth/me/cover', requireUser, coverUpload.single('cover'), async (req, res) => {
+  if (!req.file) {
+    res.status(400).json({ error: 'Choose a JPG, PNG, WebP, AVIF or GIF image.' });
+    return;
+  }
+  const user = res.locals.user as store.User;
+  const old = store.setCover(user.id, req.file.filename);
+  if (old) await removeFiles([old]);
+  res.json({ user: store.getUser(user.id) });
+});
+
+api.delete('/auth/me/cover', requireUser, async (_req, res) => {
+  const user = res.locals.user as store.User;
+  const old = store.setCover(user.id, null);
+  if (old) await removeFiles([old]);
+  res.json({ user: store.getUser(user.id) });
+});
+
 api.post('/auth/me/password', requireUser, async (req, res) => {
   const ip = req.ip ?? 'unknown';
   if (loginLimit.blocked(ip)) {

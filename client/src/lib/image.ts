@@ -103,6 +103,22 @@ export async function shrinkPhoto(file: File): Promise<File> {
   return new File([blob], name, { type: 'image/jpeg', lastModified: file.lastModified });
 }
 
+/** Scales a picked picture down for use as a profile cover, saved as JPEG. */
+export async function coverFromImage(image: ImageBitmap): Promise<Blob> {
+  const { width, height } = fitWithin(image.width, image.height);
+  const canvas = document.createElement('canvas');
+  canvas.width = width;
+  canvas.height = height;
+  const ctx = canvas.getContext('2d')!;
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(0, 0, width, height);
+  ctx.imageSmoothingQuality = 'high';
+  ctx.drawImage(image, 0, 0, width, height);
+  const blob = await new Promise<Blob | null>((r) => canvas.toBlob(r, 'image/jpeg', 0.85));
+  if (!blob) throw new Error('That picture couldn’t be prepared. Try a JPG or PNG.');
+  return blob;
+}
+
 /* ---------- shirt colours from a photo ---------- */
 
 /**

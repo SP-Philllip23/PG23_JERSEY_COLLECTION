@@ -9,7 +9,7 @@ import { goalSchema, jerseySchema, memorySchema, wishSchema } from './validation
 
 /*
  * A backup is a .zip holding backup.json (the user's jerseys, wishlist and name) plus every
- * photo under photos/ and the profile picture as avatar.<ext>.
+ * photo under photos/, the profile picture as avatar.<ext> and the cover as cover.<ext>.
  */
 
 const FORMAT = 'pg23-jersey-backup';
@@ -56,12 +56,15 @@ export async function buildBackup(user: store.User): Promise<Uint8Array> {
   const avatar = user.avatarUrl
     ? await add(`avatar${path.extname(fileOf(user.avatarUrl))}`, fileOf(user.avatarUrl))
     : null;
+  const cover = user.coverUrl
+    ? await add(`cover${path.extname(fileOf(user.coverUrl))}`, fileOf(user.coverUrl))
+    : null;
 
   const data = {
     format: FORMAT,
     version: 1,
     exportedAt: new Date().toISOString(),
-    profile: { name: user.name, avatar },
+    profile: { name: user.name, avatar, cover },
     jerseys,
     wishlist: store.listWishes(user.id).map(wishFields),
     goals: store.listGoals(user.id).map(({ id: _id, createdAt: _c, ...g }) => g),
@@ -73,7 +76,13 @@ export async function buildBackup(user: store.User): Promise<Uint8Array> {
 const backupSchema = z.object({
   format: z.literal(FORMAT),
   version: z.literal(1),
-  profile: z.object({ name: z.string().optional(), avatar: z.string().nullable().optional() }).optional(),
+  profile: z
+    .object({
+      name: z.string().optional(),
+      avatar: z.string().nullable().optional(),
+      cover: z.string().nullable().optional(),
+    })
+    .optional(),
   jerseys: z.array(z.unknown()).max(MAX_ENTRIES),
   wishlist: z.array(z.unknown()).max(MAX_ENTRIES).optional(),
   // Added later; older backups simply don't have them.
@@ -122,7 +131,7 @@ export async function restoreBackup(user: store.User, zip: Uint8Array): Promise<
     entries = unzipSync(zip, {
       filter: (f) =>
         f.originalSize <= MAX_FILE &&
-        (f.name === 'backup.json' || /^photos\/[\w.-]+$/.test(f.name) || /^avatar\.\w+$/.test(f.name)),
+        (f.name === 'backup.json' || /^photos\/[\w.-]+$/.test(f.name) || /^(avatar|cover)\.\w+$/.test(f.name)),
     });
   } catch {
     throw new Error('That file isn’t a valid backup (.zip) file.');
@@ -242,6 +251,11 @@ export async function restoreBackup(user: store.User, zip: Uint8Array): Promise<
       store.setAvatar(user.id, name);
       result.avatarRestored = true;
     }
+  }
+  // Likewise the cover picture.
+  if (!user.coverUrl && parsed.profile?.cover) {
+    const name = await savePhoto(parsed.profile.cover);
+    if (name) store.setCover(user.id, name);
   }
 
   return result;

@@ -6,6 +6,7 @@ export type User = {
   email: string;
   role: 'owner' | 'member';
   avatarUrl: string | null;
+  coverUrl: string | null;
   pendingEmail: string | null;
   handle: string | null;
   isPublic: boolean;
@@ -117,6 +118,7 @@ export type PublicMember = {
   handle: string;
   bio: string | null;
   avatarUrl: string | null;
+  coverUrl: string | null;
   memberSince: string;
   jerseyCount: number;
   likeCount: number;
