@@ -2,12 +2,14 @@ import path from 'node:path';
 import { existsSync } from 'node:fs';
 import cookieParser from 'cookie-parser';
 import express, { type NextFunction, type Request, type Response } from 'express';
-import { CLIENT_DIST, IS_PROD, UPLOADS_DIR } from './config.js';
+import { CLIENT_DIST, IS_PROD, TRUST_PROXY, UPLOADS_DIR } from './config.js';
 import { api } from './routes.js';
 
 /** The web server, without starting it (index.ts listens; tests use it directly). */
 export const app = express();
 app.disable('x-powered-by');
+// Behind a host's web server: use its forwarded visitor address and https (see TRUST_PROXY).
+if (TRUST_PROXY !== false) app.set('trust proxy', TRUST_PROXY);
 // Spreadsheet imports can be large; everything else stays small.
 app.use('/api/jerseys/import', express.json({ limit: '5mb' }));
 app.use(express.json({ limit: '1mb' }));

@@ -67,6 +67,12 @@ bar (or the install icon in the address bar). It gets its own window and Start m
 icon, and keeps showing your collection and photos when you're offline.
 The installed app needs `npm start` running to add or edit jerseys.
 
+## Put it online
+
+To run it on a website (for example a subdomain like `jerseys.aiufoodcourt.com` on
+Hostinger), follow [docs/HOSTINGER.md](docs/HOSTINGER.md). `npm run build` builds both the
+web app and the server, and `node server.js` starts it the way the host does.
+
 ## Using it
 
 - **Accounts**: click **Sign up** to create an account with your name, email and password,
@@ -202,7 +208,7 @@ server/                 API and database
 | Command | What it does |
 | --- | --- |
 | `npm run dev` | Runs the API (port 3001) and web app (port 5173) with live reload |
-| `npm run build` | Builds the web app for installing |
+| `npm run build` | Builds the web app, and the server for hosting (`node server.js`) |
 | `npm start` | Runs the built app on http://localhost:3000 |
 | `npm run typecheck` | Checks the TypeScript code for errors |
 | `npm test` | Runs the automated tests (uses a temporary folder, never your real data) |

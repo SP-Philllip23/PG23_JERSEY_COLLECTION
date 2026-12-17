@@ -1,0 +1,10 @@
+{
+  // Turns src/*.ts into plain JavaScript in dist/, for hosts that start the app with node.
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "noEmit": false,
+    "outDir": "dist",
+    "rootDir": "src"
+  },
+  "include": ["src"]
+}

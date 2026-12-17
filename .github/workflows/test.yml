@@ -44,5 +44,23 @@ jobs:
       - name: Tests
         run: npm test
 
-      - name: Build the web app
+      - name: Build the web app and server
         run: npm run build
+
+      # Starts the built app the way Hostinger does, and checks it answers.
+      - name: Start the built app
+        shell: bash
+        env:
+          PORT: 3999
+          DATA_DIR: ${{ runner.temp }}/pg23-data
+          BACKUP_EVERY_DAYS: 0
+        run: |
+          node server.js > server.log 2>&1 &
+          for i in $(seq 1 30); do
+            if curl -fsS http://localhost:3999/api/home-shirts > /dev/null; then break; fi
+            sleep 1
+          done
+          curl -fsS http://localhost:3999/ | grep -q "<title>PG23 Jersey Collection</title>"
+          curl -fsS http://localhost:3999/api/jerseys > /dev/null
+          echo "The built app started and answered." ; cat server.log
+          kill %1

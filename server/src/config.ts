@@ -12,6 +12,16 @@ const envFile = path.join(SERVER_ROOT, '.env');
 if (existsSync(envFile) && process.env.NODE_ENV !== 'test') process.loadEnvFile(envFile);
 
 export const IS_PROD = process.env.NODE_ENV === 'production';
+
+/**
+ * Set when the app runs behind another web server (a host such as Hostinger), so it reads
+ * the visitor's real address and https from that server's X-Forwarded-* headers. Use the
+ * number of proxies in front ("1"), "true", or an Express value such as "loopback".
+ * Leave it unset when people connect to the app directly.
+ */
+const trust = (process.env.TRUST_PROXY ?? '').trim();
+export const TRUST_PROXY: boolean | number | string =
+  trust === '' || trust === 'false' ? false : trust === 'true' ? true : /^\d+$/.test(trust) ? Number(trust) : trust;
 export const PORT = Number(process.env.PORT ?? 3001);
 
 // Where the database and photos are kept. Set DATA_DIR to use another folder (e.g. for testing).

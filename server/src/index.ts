@@ -35,6 +35,9 @@ app.listen(PORT, () => {
       '  ⚠  No JWT_SECRET in server/.env, so everyone is logged out when the server restarts.',
     );
   }
+  if (IS_PROD && !process.env.DATA_DIR) {
+    console.warn('  ⚠  DATA_DIR is not set. Online, set it to a folder outside the app, or updates may wipe your data.');
+  }
   if (IS_PROD && !existsSync(CLIENT_DIST)) {
     console.warn('  ⚠  No built web app found. Run "npm run build" first.');
   }

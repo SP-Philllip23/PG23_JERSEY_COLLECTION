@@ -35,8 +35,9 @@ export function signIn(res: Response, user: User) {
   res.cookie(COOKIE, token, {
     httpOnly: true,
     sameSite: 'strict',
-    // The app runs on your own computer over plain http, so the cookie can't be https-only.
-    secure: false,
+    // https-only when the site is served over https (online); on your own computer it's
+    // plain http, where a secure cookie would never be sent back.
+    secure: res.req.secure,
     maxAge: THIRTY_DAYS,
   });
 }
