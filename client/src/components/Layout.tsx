@@ -53,14 +53,14 @@ export function Layout() {
             </div>
           </Link>
 
-          <nav className="ml-2 hidden items-center gap-1 md:flex">
+          <nav className="ml-2 hidden items-center gap-1 xl:flex">
             {links.map(([to, label]) => (
               <NavLink
                 key={to}
                 to={to}
                 end
                 className={({ isActive }) =>
-                  `rounded-lg px-3 py-2 text-sm font-semibold transition ${
+                  `whitespace-nowrap rounded-lg px-3 py-2 text-sm font-semibold transition ${
                     isActive ? 'bg-fg/[0.06] text-ink-100' : 'text-ink-400 hover:text-ink-100'
                   }`
                 }
@@ -86,7 +86,7 @@ export function Layout() {
                     title="My profile"
                   >
                     <Avatar user={user} />
-                    <span className="hidden max-w-32 truncate text-sm font-semibold lg:inline">
+                    <span className="hidden max-w-32 truncate text-sm font-semibold lg:inline xl:hidden">
                       {user.name}
                     </span>
                   </Link>
@@ -116,14 +116,14 @@ export function Layout() {
             )}
           </nav>
         </div>
-        <nav className="flex gap-1 overflow-x-auto px-4 pb-2 md:hidden">
+        <nav className="flex gap-1 overflow-x-auto px-4 pb-2 xl:hidden">
           {links.map(([to, label]) => (
             <NavLink
               key={to}
               to={to}
               end
               className={({ isActive }) =>
-                `shrink-0 rounded-lg px-3 py-1.5 text-sm font-semibold ${
+                `shrink-0 whitespace-nowrap rounded-lg px-3 py-1.5 text-sm font-semibold ${
                   isActive ? 'bg-fg/[0.06] text-ink-100' : 'text-ink-400'
                 }`
               }

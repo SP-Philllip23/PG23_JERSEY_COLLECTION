@@ -25,6 +25,8 @@ export function InstallButton() {
   return (
     <button
       className="btn-ghost !px-3"
+      title="Install app"
+      aria-label="Install app"
       onClick={async () => {
         await promptEvent.prompt();
         await promptEvent.userChoice;
@@ -32,7 +34,7 @@ export function InstallButton() {
       }}
     >
       <Download size={16} />
-      <span className="hidden sm:inline">Install app</span>
+      <span className="hidden sm:inline xl:hidden 2xl:inline">Install app</span>
     </button>
   );
 }
